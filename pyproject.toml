@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "siungo-photo-moving"
+dynamic = ["version"]
+description = "依据选片清单，把一次拍摄的素材按「精修 / 保留 / 不保留」三类搬到对应文件夹的 Windows 桌面工具"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Siungo" }]
+keywords = ["photography", "lightroom", "selection", "workflow", "windows"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Natural Language :: Chinese (Simplified)",
+    "Programming Language :: Python :: 3.10",
+    "Topic :: Multimedia :: Graphics",
+]
+dependencies = [
+    "customtkinter>=5.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pyinstaller>=6.3",
+    "pillow>=10.0",
+    "ruff>=0.6",
+]
+
+[project.gui-scripts]
+siungo-photo-moving = "siungo_photo_moving.__main__:main"
+
+[tool.setuptools.dynamic]
+# 版本号只在 src/siungo_photo_moving/__init__.py 里写一次
+version = { attr = "siungo_photo_moving.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["build", "dist", "src/*.egg-info"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle
+    "F",   # pyflakes
+    "W",   # pycodestyle warnings
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "BLE", # flake8-blind-except
+]
+ignore = [
+    "E501",   # 行长由 formatter 决定，这里不卡
+    "SIM108", # 三元表达式不是必须
+]

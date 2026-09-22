@@ -1,0 +1,36 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- PyInstaller ----
+*.spec.bak
+release/
+# 历史版本的 exe 只留本机，不进仓库（要分发走 GitHub Releases）
+version/
+
+# ---- 本地运行时产物 ----
+*.log
+整理报告_*.csv
+# 客户的原始选片清单只放本地，不入库
+/*.csv
+
+# ---- 临时冒烟脚本产物 ----
+/_e2e_tmp/
+/_smoke.py
+/_gui_smoke.py
+/_gui_e2e.py
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+~$*

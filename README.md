@@ -215,17 +215,22 @@ PyInstaller 单文件 exe 的常见误报。可以从源码运行，或对该文
 ```text
 src/siungo_photo_moving/
 ├─ domain.py       领域模型与纯规则（无 I/O）
+├─ layout.py       工作目录的形状：哪些是输入/输出、清单去哪找（纯计算）
 ├─ csv_reader.py   选片清单解析
-├─ scanner.py      扫描与「同主群」归并
+├─ scanner.py      扫描与「同主群」归并，产出可传值的快照
 ├─ matcher.py      匹配：主干优先、时间兜底、歧义不猜
 ├─ planner.py      生成搬运计划（预览）
 ├─ executor.py     执行搬运
 ├─ reporter.py     整理报告与摘要
-├─ workflow.py     流程编排
-├─ config.py       配置存取
+├─ workflow.py     把「扫描快照 + 选片清单」凑成一次任务
+├─ session.py      一次整理任务的状态与迁移
+├─ config.py       配置存取（唯一做「字符串 ↔ 分类」适配的地方）
+├─ paths.py        Windows 长路径：文件系统访问一律过它
 ├─ theme.py        品牌配色与日夜主题
 └─ app.py          图形界面
 ```
+
+`session.py` 拥有「一次整理任务的状态」——换清单、改开关、预览、问未识别状态的归属、执行、导出报告；界面只把它的快照画出来、把动作转发进去。`layout.py` 拥有「工作目录的形状」——待分类在哪、三个分类文件夹叫什么、选片清单去哪找，别处一律问它。规则收在各自的 module 里，所以这两处不用开界面就能测。
 
 ```powershell
 python -m venv .venv
@@ -235,7 +240,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 
 # 跑 lint
-.\.venv\Scripts\python.exe -m ruff check src tests
+.\.venv\Scripts\python.exe -m ruff check src tests tools
 
 # 直接运行（不开 exe）
 .\.venv\Scripts\python.exe -m siungo_photo_moving

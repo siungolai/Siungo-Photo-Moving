@@ -154,7 +154,7 @@ Domain vocabulary lives in [CONTEXT.md](CONTEXT.md); decisions live in [docs/adr
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check src tests
+.\.venv\Scripts\python.exe -m ruff check src tests tools
 .\.venv\Scripts\python.exe -m siungo_photo_moving
 ```
 

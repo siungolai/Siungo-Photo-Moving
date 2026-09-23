@@ -1,4 +1,10 @@
-"""图形界面：选片整理主窗口。"""
+"""图形界面：选片整理主窗口。
+
+这里只做三件事：把 :class:`~siungo_photo_moving.session.Snapshot` 画出来、
+把用户的动作转发给 :class:`~siungo_photo_moving.session.TaskSession`、
+把该问人的问题（确认执行、未识别状态的归属、保存报告）问出去。
+任务状态与迁移规则都在 ``session.py``，界面不自己判断对错。
+"""
 
 from __future__ import annotations
 
@@ -8,7 +14,6 @@ import os
 import queue
 import subprocess
 import threading
-from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -16,42 +21,28 @@ import customtkinter as ctk
 
 from . import APP_DISPLAY_NAME, __version__
 from .config import AppConfig
-from .domain import Category, ExecutionResult, MovePlan
-from .errors import SiungoError, StatusMappingRequired, WorkRootError
-from .executor import execute, human_size
+from .csv_reader import DEFAULT_UNKNOWN_CATEGORY
+from .domain import Category
+from .errors import SiungoError, StatusMappingRequired
+from .executor import human_size
 from .logging_setup import setup_logging
 from .paths import executable_dir
-from .reporter import issues_detail_lines, summary_lines, write_report
-from .scanner import scan
-from .theme import (
-    MUTED_DARK,
-    MUTED_LIGHT,
-    apply_appearance,
-    body_font,
-    category_color,
-    heading_font,
-    icon_path,
-    mono_font,
-    outline_button_kwargs,
-    style_treeview,
-)
-from .workflow import choose_list, plan_for, prepare
+from .reporter import issues_detail_lines, summary_lines
+from .session import Snapshot, TaskSession
+from .theme import apply_appearance, fonts, icon_path, style_treeview
+from .theme import palette as make_palette
 
 log = logging.getLogger(__name__)
 
-MUTED = (MUTED_LIGHT, MUTED_DARK)
 POLL_MS = 80
 
-
-@dataclass(frozen=True)
-class _PreviewOptions:
-    """预览要用的界面选项。
-
-    Tk 变量只能在主线程读，所以开工前先把值取好，再交给工作线程。
-    """
-
-    extract_videos: bool
-    fallback_by_time: bool
+#: 分类 -> 搬运清单里的行标签色。
+_TREE_TAGS = {
+    Category.RETOUCH: "retouch",
+    Category.KEEP: "keep",
+    Category.REJECT: "reject",
+    Category.VIDEO: "video",
+}
 
 
 class _QueueLogHandler(logging.Handler):
@@ -72,20 +63,20 @@ class App(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
         self.settings = AppConfig.load()
+        self.session = TaskSession(self.settings)
+        #: 配色与字体是值：拿在手上，不每次去问全局状态。
+        self.palette = make_palette(self.settings.appearance)
+        self.fonts = fonts()
         self.events: queue.Queue[tuple] = queue.Queue()
         self.log_path = setup_logging()
         logging.getLogger().addHandler(_QueueLogHandler(self.events))
         log.info("选片整理 v%s 启动", __version__)
 
-        self.work_root: Path | None = None
-        self.list_path: Path | None = None
-        self.status_mapping: dict[str, Category] = {}
-        self.plan: MovePlan | None = None
-        self.result: ExecutionResult | None = None
         self.cancel_event = threading.Event()
         self.busy = False
         self._closing = False
         self._input_widgets: list = []
+        self._shown_list_names: tuple[str, ...] = ()
 
         self._build_ui()
         self._apply_saved_state()
@@ -111,26 +102,27 @@ class App(ctk.CTk):
         self._build_settings_card()
         self._build_preview()
         self._build_action_bar()
-        style_treeview(self)
+        style_treeview(self, self.palette, self.fonts)
         # README 里让用户去 %APPDATA% 找日志，界面上就得有地方看到具体是哪一个文件。
         if self.log_path is not None:
             self._append(self.log_box, f"本次运行日志：{self.log_path}")
         else:
             self._append(self.log_box, "本次没能写出日志文件（目录不可写）")
+        self._apply_snapshot(self.session.snapshot())
 
     def _build_header(self) -> None:
         header = ctk.CTkFrame(self, fg_color="transparent")
         header.grid(row=0, column=0, sticky="ew", padx=18, pady=(16, 10))
         header.grid_columnconfigure(1, weight=1)
 
-        ctk.CTkLabel(header, text="选片整理", font=heading_font(24), anchor="w").grid(
+        ctk.CTkLabel(header, text="选片整理", font=self.fonts.heading(24), anchor="w").grid(
             row=0, column=0, sticky="w"
         )
         ctk.CTkLabel(
             header,
             text="按选片清单，把一次拍摄的素材分到 精修 / 保留 / 不保留",
-            font=body_font(12),
-            text_color=MUTED,
+            font=self.fonts.body(12),
+            text_color=self.palette.muted,
             anchor="w",
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 0))
 
@@ -139,7 +131,7 @@ class App(ctk.CTk):
             header,
             text="夜间",
             variable=self.appearance_var,
-            font=body_font(12),
+            font=self.fonts.body(12),
             switch_width=46,
             command=self._on_appearance_toggle,
         )
@@ -150,7 +142,7 @@ class App(ctk.CTk):
         card.grid(row=1, column=0, sticky="ew", padx=18, pady=(0, 10))
         card.grid_columnconfigure(1, weight=1)
 
-        ctk.CTkLabel(card, text="工作目录", font=body_font(13, "bold"), anchor="w").grid(
+        ctk.CTkLabel(card, text="工作目录", font=self.fonts.body(13, "bold"), anchor="w").grid(
             row=0, column=0, sticky="w", padx=(16, 10), pady=(16, 6)
         )
         self.work_dir_var = ctk.StringVar(value="")
@@ -158,38 +150,38 @@ class App(ctk.CTk):
             card,
             textvariable=self.work_dir_var,
             placeholder_text="选择存有待分类素材的文件夹",
-            font=body_font(12),
+            font=self.fonts.body(12),
         )
         self.work_dir_entry.grid(row=0, column=1, sticky="ew", pady=(16, 6))
         self.choose_dir_button = ctk.CTkButton(
-            card, text="选择文件夹…", width=110, font=body_font(12), command=self._choose_work_dir
+            card, text="选择文件夹…", width=110, font=self.fonts.body(12), command=self._choose_work_dir
         )
         self.choose_dir_button.grid(row=0, column=2, sticky="e", padx=(10, 16), pady=(16, 6))
 
-        ctk.CTkLabel(card, text="选片清单", font=body_font(13, "bold"), anchor="w").grid(
+        ctk.CTkLabel(card, text="选片清单", font=self.fonts.body(13, "bold"), anchor="w").grid(
             row=1, column=0, sticky="w", padx=(16, 10), pady=(0, 6)
         )
         self.list_option = ctk.CTkOptionMenu(
             card,
             values=["（尚未扫描）"],
             width=320,
-            font=body_font(12),
+            font=self.fonts.body(12),
             command=self._on_list_selected,
         )
         self.list_option.grid(row=1, column=1, sticky="w", pady=(0, 6))
         list_buttons = ctk.CTkFrame(card, fg_color="transparent")
         list_buttons.grid(row=1, column=2, sticky="e", padx=(10, 16), pady=(0, 6))
         self.rescan_button = ctk.CTkButton(
-            list_buttons, text="重新扫描", width=94, font=body_font(12), command=self._refresh_lists
+            list_buttons, text="重新扫描", width=94, font=self.fonts.body(12), command=self._refresh_lists
         )
         self.rescan_button.pack(side="left")
         self.browse_button = ctk.CTkButton(
             list_buttons,
             text="浏览…",
             width=78,
-            font=body_font(12),
+            font=self.fonts.body(12),
             command=self._browse_list,
-            **outline_button_kwargs(),
+            **self.palette.outline_button_kwargs(),
         )
         self.browse_button.pack(side="left", padx=(8, 0))
 
@@ -200,7 +192,7 @@ class App(ctk.CTk):
             options,
             text="把视频提取到「视频」文件夹",
             variable=self.video_var,
-            font=body_font(12),
+            font=self.fonts.body(12),
             command=self._on_option_change,
         )
         self.video_check.pack(side="left")
@@ -209,7 +201,7 @@ class App(ctk.CTk):
             options,
             text="文件名对不上时用拍摄时间兜底",
             variable=self.fallback_var,
-            font=body_font(12),
+            font=self.fonts.body(12),
             command=self._on_option_change,
         )
         self.fallback_check.pack(side="left", padx=(20, 0))
@@ -218,7 +210,7 @@ class App(ctk.CTk):
             options,
             text="搬运后写出整理报告",
             variable=self.report_var,
-            font=body_font(12),
+            font=self.fonts.body(12),
             command=self._on_option_change,
         )
         self.report_check.pack(side="left", padx=(20, 0))
@@ -262,10 +254,7 @@ class App(ctk.CTk):
             self.tree.heading(key, text=text, anchor=anchor)
             self.tree.column(key, width=width, anchor=anchor, stretch=(key in ("file", "target")))
         self.tree.grid(row=0, column=0, sticky="nsew")
-        self.tree.tag_configure("retouch", foreground=category_color("精修"))
-        self.tree.tag_configure("keep", foreground=category_color("保留"))
-        self.tree.tag_configure("reject", foreground=category_color("不保留"))
-        self.tree.tag_configure("video", foreground=category_color("视频"))
+        self._apply_tree_colors()
         scrollbar = ctk.CTkScrollbar(plan_tab, command=self.tree.yview)
         scrollbar.grid(row=0, column=1, sticky="ns")
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -273,21 +262,21 @@ class App(ctk.CTk):
         issues_tab = self.tabs.add("需要留意")
         issues_tab.grid_columnconfigure(0, weight=1)
         issues_tab.grid_rowconfigure(0, weight=1)
-        self.issues_box = ctk.CTkTextbox(issues_tab, font=mono_font(12), wrap="none")
+        self.issues_box = ctk.CTkTextbox(issues_tab, font=self.fonts.mono(12), wrap="none")
         self.issues_box.grid(row=0, column=0, sticky="nsew")
         self.issues_box.configure(state="disabled")
 
         summary_tab = self.tabs.add("摘要")
         summary_tab.grid_columnconfigure(0, weight=1)
         summary_tab.grid_rowconfigure(0, weight=1)
-        self.summary_box = ctk.CTkTextbox(summary_tab, font=mono_font(12), wrap="none")
+        self.summary_box = ctk.CTkTextbox(summary_tab, font=self.fonts.mono(12), wrap="none")
         self.summary_box.grid(row=0, column=0, sticky="nsew")
         self.summary_box.configure(state="disabled")
 
         log_tab = self.tabs.add("日志")
         log_tab.grid_columnconfigure(0, weight=1)
         log_tab.grid_rowconfigure(0, weight=1)
-        self.log_box = ctk.CTkTextbox(log_tab, font=mono_font(12), wrap="none")
+        self.log_box = ctk.CTkTextbox(log_tab, font=self.fonts.mono(12), wrap="none")
         self.log_box.grid(row=0, column=0, sticky="nsew")
         self.log_box.configure(state="disabled")
 
@@ -297,7 +286,7 @@ class App(ctk.CTk):
         wrapper.grid_columnconfigure(0, weight=1)
 
         self.status_label = ctk.CTkLabel(
-            wrapper, text="先选择工作目录", font=body_font(12), text_color=MUTED, anchor="w"
+            wrapper, text="先选择工作目录", font=self.fonts.body(12), text_color=self.palette.muted, anchor="w"
         )
         self.status_label.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
 
@@ -312,9 +301,9 @@ class App(ctk.CTk):
             buttons,
             text="预览",
             width=104,
-            font=body_font(13),
+            font=self.fonts.body(13),
             command=self._on_preview,
-            **outline_button_kwargs(),
+            **self.palette.outline_button_kwargs(),
         )
         self.preview_button.pack(side="left")
 
@@ -322,7 +311,7 @@ class App(ctk.CTk):
             buttons,
             text="开始搬运",
             width=120,
-            font=body_font(13, "bold"),
+            font=self.fonts.body(13, "bold"),
             state="disabled",
             command=self._on_run,
         )
@@ -332,10 +321,10 @@ class App(ctk.CTk):
             buttons,
             text="取消",
             width=84,
-            font=body_font(13),
+            font=self.fonts.body(13),
             state="disabled",
             command=self._on_cancel,
-            **outline_button_kwargs(),
+            **self.palette.outline_button_kwargs(),
         )
         self.cancel_button.pack(side="left", padx=(10, 0))
 
@@ -343,10 +332,10 @@ class App(ctk.CTk):
             buttons,
             text="导出报告",
             width=100,
-            font=body_font(13),
+            font=self.fonts.body(13),
             state="disabled",
             command=self._on_export_report,
-            **outline_button_kwargs(),
+            **self.palette.outline_button_kwargs(),
         )
         self.report_button.pack(side="right")
 
@@ -354,11 +343,90 @@ class App(ctk.CTk):
             buttons,
             text="打开工作目录",
             width=120,
-            font=body_font(13),
+            font=self.fonts.body(13),
             command=self._open_work_dir,
-            **outline_button_kwargs(),
+            **self.palette.outline_button_kwargs(),
         )
         self.open_button.pack(side="right", padx=(0, 10))
+
+    # ------------------------------------------------------------ 渲染
+
+    def _apply_snapshot(self, snapshot: Snapshot) -> None:
+        """把一份快照铺到界面上。界面不在这里做任何判断。"""
+        names = snapshot.list_names
+        if names != self._shown_list_names:
+            self._shown_list_names = names
+            self.list_option.configure(values=list(names))
+            current = snapshot.list_path.name if snapshot.list_path else ""
+            self.list_option.set(current if current in names else names[0])
+
+        self._set_status(snapshot.status)
+        self._render_plan_tab(snapshot)
+        self._render_summary_tab(snapshot)
+        self._render_issues_tab(snapshot)
+        self._update_buttons(snapshot)
+
+    def _render_plan_tab(self, snapshot: Snapshot) -> None:
+        self.tree.delete(*self.tree.get_children())
+        if snapshot.plan is None:
+            return
+        for action in snapshot.plan.actions:
+            self.tree.insert(
+                "",
+                "end",
+                values=(
+                    action.category.value,
+                    action.stem,
+                    action.source.name,
+                    action.target.parent.name,
+                ),
+                tags=(_TREE_TAGS[action.category],),
+            )
+
+    def _render_summary_tab(self, snapshot: Snapshot) -> None:
+        self._clear(self.summary_box)
+        plan = snapshot.plan
+        if plan is None:
+            return
+        if snapshot.result is None:
+            for line in summary_lines(plan):
+                self._append(self.summary_box, line)
+            self._append(self.summary_box, "")
+            self._append(self.summary_box, f"预计搬运体积：{human_size(plan.total_bytes)}")
+            return
+        for line in summary_lines(plan, snapshot.result):
+            self._append(self.summary_box, line)
+        if snapshot.report_path is not None:
+            self._append(self.summary_box, "")
+            self._append(self.summary_box, f"整理报告已写出：{snapshot.report_path}")
+        elif snapshot.report_error:
+            self._append(self.summary_box, f"整理报告写出失败：{snapshot.report_error}")
+
+    def _render_issues_tab(self, snapshot: Snapshot) -> None:
+        self._clear(self.issues_box)
+        plan = snapshot.plan
+        if plan is None:
+            return
+        result = snapshot.result
+        if result is not None and result.failed:
+            self._append(self.issues_box, "以下文件搬运失败，仍留在原处：")
+            for record in result.failed:
+                self._append(self.issues_box, f"  {record.source}｜{record.detail}")
+            return
+        details = issues_detail_lines(plan)
+        if details:
+            for line in details:
+                self._append(self.issues_box, line)
+        else:
+            self._append(self.issues_box, "没有需要特别留意的事项。")
+
+    def _update_buttons(self, snapshot: Snapshot) -> None:
+        self.preview_button.configure(state="disabled" if self.busy else "normal")
+        self.run_button.configure(
+            state="normal" if snapshot.can_run and not self.busy else "disabled"
+        )
+        self.cancel_button.configure(state="normal" if self.busy else "disabled")
+        self.report_button.configure(state="normal" if snapshot.can_report else "disabled")
 
     # ------------------------------------------------------------ 初始状态
 
@@ -393,14 +461,7 @@ class App(ctk.CTk):
                 widget.configure(state=state)
             except Exception:  # noqa: BLE001 - 锁不住也不能让流程挂掉
                 log.debug("切换控件状态失败", exc_info=True)
-        self.preview_button.configure(state=state)
-        self.run_button.configure(
-            state="disabled" if busy or self.plan is None else "normal"
-        )
-        self.cancel_button.configure(state="normal" if busy else "disabled")
-        self.report_button.configure(
-            state="normal" if self.plan is not None else "disabled"
-        )
+        self._update_buttons(self.session.snapshot())
 
     def _stop_progress(self, value: float = 0.0) -> None:
         # 进度条被销毁等情况下不能把流程带崩，这里只求尽力复位。
@@ -409,6 +470,12 @@ class App(ctk.CTk):
         with contextlib.suppress(Exception):
             self.progress.configure(mode="determinate")
             self.progress.set(value)
+
+    def _restore_option_widgets(self) -> None:
+        """搬运途中无视改动时，把勾选框回读成真实值。"""
+        self.video_var.set(self.settings.extract_videos)
+        self.fallback_var.set(self.settings.fallback_by_time)
+        self.report_var.set(self.settings.write_report)
 
     # ------------------------------------------------------------ 选择工作目录
 
@@ -429,54 +496,17 @@ class App(ctk.CTk):
         if not raw:
             self._set_status("请先选择工作目录")
             return
-        root = Path(raw)
-        try:
-            scan_result = scan(root, self.settings.output_dir_names)
-        except WorkRootError as exc:
-            self.work_root = None
-            self.list_path = None
-            self._set_status(str(exc))
-            return
-
-        self.work_root = scan_result.work_root
-        self.settings.last_work_dir = str(scan_result.work_root)
-        self.settings.save()
-
-        choice = choose_list(scan_result.csv_candidates)
-        self._list_paths = {path.name: path for path in choice.options}
-
-        if not choice.options:
-            self.list_option.configure(values=["（没找到 CSV）"])
-            self.list_option.set("（没找到 CSV）")
-            self.list_path = None
-            self._set_status(
-                f"在 {scan_result.work_root.name} 和 待分类 两层里都没找到 CSV"
-            )
-            self._invalidate_plan()
-            return
-
-        self.list_option.configure(values=[path.name for path in choice.options])
-        self.list_path = choice.path
-        self.list_option.set(choice.path.name if choice.path else choice.options[0].name)
-        self.status_mapping = {}
-        self._set_status(choice.reason)
-        self._invalidate_plan()
+        self._apply_snapshot(self.session.open_work_dir(Path(raw)))
 
     def _on_list_selected(self, name: str) -> None:
         if self.busy:
             return
-        path = getattr(self, "_list_paths", {}).get(name)
-        if path is None:
-            return
-        self.list_path = path
-        self.status_mapping = {}
-        self._invalidate_plan()
-        self._set_status(f"已选择清单：{name}")
+        self._apply_snapshot(self.session.use_list_name(name))
 
     def _browse_list(self) -> None:
         if self.busy:
             return
-        initial = str(self.work_root or executable_dir())
+        initial = str(self.session.work_root or executable_dir())
         chosen = filedialog.askopenfilename(
             title="选择选片清单",
             initialdir=initial,
@@ -484,124 +514,48 @@ class App(ctk.CTk):
         )
         if not chosen:
             return
-        self.list_path = Path(chosen)
-        self.status_mapping = {}
-        self.list_option.configure(values=[self.list_path.name])
-        self.list_option.set(self.list_path.name)
-        self._invalidate_plan()
-        self._set_status(f"已选择清单：{self.list_path.name}")
+        self._apply_snapshot(self.session.use_list(Path(chosen)))
 
     def _on_option_change(self) -> None:
         if self.busy:
             # 搬运途中改选项会让预览与实际在搬的东西对不上，忽略并回读真实值。
-            self.video_var.set(self.settings.extract_videos)
-            self.fallback_var.set(self.settings.fallback_by_time)
-            self.report_var.set(self.settings.write_report)
+            self._restore_option_widgets()
             return
-        self.settings.extract_videos = bool(self.video_var.get())
-        self.settings.fallback_by_time = bool(self.fallback_var.get())
-        self.settings.write_report = bool(self.report_var.get())
-        self.settings.save()
-        self._invalidate_plan()
-
-    def _invalidate_plan(self) -> None:
-        self.plan = None
-        self.result = None
-        self.run_button.configure(state="disabled")
-        self.report_button.configure(state="disabled")
-        self.tree.delete(*self.tree.get_children())
-        self.progress.set(0)
+        self._apply_snapshot(
+            self.session.set_options(
+                extract_videos=bool(self.video_var.get()),
+                fallback_by_time=bool(self.fallback_var.get()),
+                write_report=bool(self.report_var.get()),
+            )
+        )
 
     # ------------------------------------------------------------ 预览
 
     def _on_preview(self) -> None:
         if self.busy:
             return
-        if self.work_root is None or self.list_path is None:
+        if not self.session.snapshot().can_preview:
             messagebox.showinfo(APP_DISPLAY_NAME, "请先选择工作目录和选片清单。")
             return
-        self._invalidate_plan()
-        self._clear(self.issues_box)
+        # 上一份预览立刻作废：重算期间界面上不该留着旧的行。
+        self._apply_snapshot(self.session.invalidate())
         self._clear(self.summary_box)
+        self._set_status("正在扫描并比对清单……")
         self._set_busy(True)
         self.progress.configure(mode="indeterminate")
         self.progress.start()
-        self._set_status("正在扫描并比对清单……")
-        options = _PreviewOptions(
-            extract_videos=bool(self.video_var.get()),
-            fallback_by_time=bool(self.fallback_var.get()),
-        )
-        threading.Thread(target=self._preview_worker, args=(options,), daemon=True).start()
+        threading.Thread(target=self._preview_worker, daemon=True).start()
 
-    def _preview_worker(self, options: _PreviewOptions) -> None:
+    def _preview_worker(self) -> None:
         try:
-            work_root = self.work_root
-            list_path = self.list_path
-            if work_root is None or list_path is None:
-                self.events.put(("error", "请先选择工作目录和选片清单。"))
-                return
-            try:
-                task = prepare(work_root, list_path, self.settings, self.status_mapping)
-            except StatusMappingRequired as exc:
-                self.events.put(("need_status_mapping", None, exc.unknown))
-                return
-            plan = plan_for(
-                task,
-                self.settings,
-                extract_videos=options.extract_videos,
-                fallback_by_time=options.fallback_by_time,
-            )
-            self.events.put(("plan", plan))
+            self.events.put(("previewed", self.session.preview()))
+        except StatusMappingRequired as exc:
+            self.events.put(("need_status_mapping", None, exc.unknown))
         except SiungoError as exc:
             self.events.put(("error", str(exc)))
         except Exception as exc:  # noqa: BLE001 - 兜底，别让界面静默卡死
             log.exception("预览失败")
             self.events.put(("error", f"预览失败：{type(exc).__name__}: {exc}"))
-
-    def _render_plan(self, plan: MovePlan) -> None:
-        self.plan = plan
-        self.result = None
-        self.tree.delete(*self.tree.get_children())
-        tag_for = {
-            Category.RETOUCH: "retouch",
-            Category.KEEP: "keep",
-            Category.REJECT: "reject",
-            Category.VIDEO: "video",
-        }
-        for action in plan.actions:
-            self.tree.insert(
-                "",
-                "end",
-                values=(
-                    action.category.value,
-                    action.stem,
-                    action.source.name,
-                    action.target.parent.name,
-                ),
-                tags=(tag_for[action.category],),
-            )
-
-        self._clear(self.summary_box)
-        for line in summary_lines(plan):
-            self._append(self.summary_box, line)
-        self._append(self.summary_box, "")
-        self._append(self.summary_box, f"预计搬运体积：{human_size(plan.total_bytes)}")
-
-        self._clear(self.issues_box)
-        details = issues_detail_lines(plan)
-        if details:
-            for line in details:
-                self._append(self.issues_box, line)
-        else:
-            self._append(self.issues_box, "没有需要特别留意的事项。")
-
-        self._set_status(
-            f"预览完成：{plan.total_files} 个文件待搬运，{len(plan.issues)} 条提示"
-            if plan.actions
-            else "预览完成：没有任何文件需要搬运"
-        )
-        self.run_button.configure(state="normal" if plan.actions else "disabled")
-        self.report_button.configure(state="normal")
 
     # ------------------------------------------------------------ 未识别状态
 
@@ -616,33 +570,34 @@ class App(ctk.CTk):
         ctk.CTkLabel(
             dialog,
             text="清单里有程序不认识的状态取值",
-            font=heading_font(16),
+            font=self.fonts.heading(16),
             anchor="w",
         ).grid(row=0, column=0, columnspan=2, sticky="w", padx=18, pady=(16, 4))
         ctk.CTkLabel(
             dialog,
             text="请指定它们各属于哪一类，程序不会自己猜。",
-            font=body_font(12),
-            text_color=MUTED,
+            font=self.fonts.body(12),
+            text_color=self.palette.muted,
             anchor="w",
         ).grid(row=1, column=0, columnspan=2, sticky="w", padx=18, pady=(0, 12))
 
-        choices = [category.value for category in (Category.RETOUCH, Category.KEEP, Category.REJECT)]
+        #: 参与三分类的类别（视频不在其中），顺序也来自 domain。
+        choices = [category.value for category in Category if category.is_classification]
         variables: dict[str, ctk.StringVar] = {}
 
         for offset, value in enumerate(missing):
             row = 2 + offset
             ctk.CTkLabel(
-                dialog, text=f"「{value}」", font=body_font(13), anchor="w"
+                dialog, text=f"「{value}」", font=self.fonts.body(13), anchor="w"
             ).grid(row=row, column=0, sticky="w", padx=(18, 10), pady=4)
-            variable = ctk.StringVar(value=Category.KEEP.value)
+            variable = ctk.StringVar(value=DEFAULT_UNKNOWN_CATEGORY.value)
             variables[value] = variable
             ctk.CTkOptionMenu(
-                dialog, values=choices, variable=variable, width=160, font=body_font(12)
+                dialog, values=choices, variable=variable, width=160, font=self.fonts.body(12)
             ).grid(row=row, column=1, sticky="e", padx=(0, 18), pady=4)
 
         def confirm() -> None:
-            self.status_mapping.update(
+            self.session.map_statuses(
                 {value: Category(variable.get()) for value, variable in variables.items()}
             )
             dialog.destroy()
@@ -650,23 +605,26 @@ class App(ctk.CTk):
 
         buttons = ctk.CTkFrame(dialog, fg_color="transparent")
         buttons.grid(row=2 + len(missing), column=0, columnspan=2, sticky="e", padx=18, pady=16)
-        ctk.CTkButton(buttons, text="取消", width=88, font=body_font(12),
-                      command=dialog.destroy, **outline_button_kwargs()).pack(side="left")
-        ctk.CTkButton(buttons, text="确认并继续", width=120, font=body_font(12),
+        ctk.CTkButton(buttons, text="取消", width=88, font=self.fonts.body(12),
+                      command=dialog.destroy, **self.palette.outline_button_kwargs()).pack(side="left")
+        ctk.CTkButton(buttons, text="确认并继续", width=120, font=self.fonts.body(12),
                       command=confirm).pack(side="left", padx=(10, 0))
 
     # ------------------------------------------------------------ 执行
 
     def _on_run(self) -> None:
-        if self.busy or self.plan is None:
+        if self.busy:
             return
-        counts = self.plan.counts_by_category()
+        snapshot = self.session.snapshot()
+        if snapshot.plan is None:
+            return
+        counts = snapshot.plan.counts_by_category()
         detail = "\n".join(
             f"  {category.value}：{stems} 群 / {files} 个文件"
             for category, (stems, files) in counts.items()
         )
         question = (
-            f"即将搬运 {self.plan.total_files} 个文件：\n{detail}\n\n"
+            f"即将搬运 {snapshot.plan.total_files} 个文件：\n{detail}\n\n"
             "文件只搬运、不删除、不覆盖；已就位或重名的会被跳过。\n确定现在执行吗？"
         )
         if not messagebox.askyesno(APP_DISPLAY_NAME, question):
@@ -677,15 +635,15 @@ class App(ctk.CTk):
         self.progress.configure(mode="determinate")
         self.progress.set(0)
         self._set_status("正在搬运……")
-        threading.Thread(target=self._run_worker, args=(self.plan,), daemon=True).start()
+        threading.Thread(target=self._run_worker, daemon=True).start()
 
-    def _run_worker(self, plan: MovePlan) -> None:
+    def _run_worker(self) -> None:
         try:
             def on_progress(index: int, total: int, record) -> None:
                 self.events.put(("progress", index, total, record))
 
-            result = execute(plan, cancel_event=self.cancel_event, on_progress=on_progress)
-            self.events.put(("executed", plan, result))
+            snapshot = self.session.run(cancel_event=self.cancel_event, on_progress=on_progress)
+            self.events.put(("executed", snapshot))
         except Exception as exc:  # noqa: BLE001
             log.exception("执行失败")
             self.events.put(("error", f"执行失败：{type(exc).__name__}: {exc}"))
@@ -695,43 +653,16 @@ class App(ctk.CTk):
             self.cancel_event.set()
             self._set_status("正在取消……")
 
-    def _after_execution(self, plan: MovePlan, result: ExecutionResult) -> None:
-        self.result = result
-        self._clear(self.summary_box)
-        for line in summary_lines(plan, result):
-            self._append(self.summary_box, line)
-
-        if result.failed:
-            self._clear(self.issues_box)
-            self._append(self.issues_box, "以下文件搬运失败，仍留在原处：")
-            for record in result.failed:
-                self._append(self.issues_box, f"  {record.source}｜{record.detail}")
-
-        if self.report_var.get():
-            try:
-                target = write_report(plan, result)
-                self._append(self.summary_box, "")
-                self._append(self.summary_box, f"整理报告已写出：{target}")
-            except OSError as exc:
-                self._append(self.summary_box, f"整理报告写出失败：{exc}")
-
-        self._set_status(
-            f"完成：移动 {result.moved_count} 个 / 跳过 {len(result.skipped)} 个 / 失败 {result.failed_count} 个"
-            + ("（已取消）" if result.cancelled else "")
-        )
-        self.progress.set(1.0)
-        self.run_button.configure(state="disabled")
-        self.tabs.set("摘要")
-
     # ------------------------------------------------------------ 其它动作
 
     def _on_export_report(self) -> None:
-        if self.plan is None:
+        snapshot = self.session.snapshot()
+        if snapshot.plan is None:
             return
-        default = f"整理报告_{Path(self.plan.list_path).stem}.csv"
+        default = f"整理报告_{Path(snapshot.plan.list_path).stem}.csv"
         chosen = filedialog.asksaveasfilename(
             title="导出整理报告",
-            initialdir=str(self.plan.work_root),
+            initialdir=str(snapshot.plan.work_root),
             initialfile=default,
             defaultextension=".csv",
             filetypes=[("CSV 文件", "*.csv")],
@@ -739,14 +670,14 @@ class App(ctk.CTk):
         if not chosen:
             return
         try:
-            target = write_report(self.plan, self.result, Path(chosen))
-        except OSError as exc:
+            target = self.session.export_report(Path(chosen))
+        except (OSError, SiungoError) as exc:
             messagebox.showerror(APP_DISPLAY_NAME, f"报告写出失败：{exc}")
             return
         messagebox.showinfo(APP_DISPLAY_NAME, f"报告已写出：\n{target}")
 
     def _open_work_dir(self) -> None:
-        target = self.work_root or (Path(self.work_dir_var.get()) if self.work_dir_var.get() else None)
+        target = self.session.work_root
         if target is None or not Path(target).is_dir():
             messagebox.showinfo(APP_DISPLAY_NAME, "还没有可打开的工作目录。")
             return
@@ -762,15 +693,19 @@ class App(ctk.CTk):
         appearance = "dark" if self.appearance_var.get() else "light"
         self.settings.appearance = appearance
         self.settings.save()
+        self.palette = make_palette(appearance)
         apply_appearance(appearance)
-        style_treeview(self)
-        for tag, category in (
-            ("retouch", "精修"),
-            ("keep", "保留"),
-            ("reject", "不保留"),
-            ("video", "视频"),
-        ):
-            self.tree.tag_configure(tag, foreground=category_color(category))
+        style_treeview(self, self.palette, self.fonts)
+        self._apply_tree_colors()
+
+    def _apply_tree_colors(self) -> None:
+        """把分类色刷到表格标签上。
+
+        分类清单只此一份（``_TREE_TAGS``）——以前这里还手抄了第二份四元素表，
+        加一个分类时得同时记得改两处。
+        """
+        for category, tag in _TREE_TAGS.items():
+            self.tree.tag_configure(tag, foreground=self.palette.category(category))
 
     # ------------------------------------------------------------ 事件泵
 
@@ -797,17 +732,19 @@ class App(ctk.CTk):
             self._stop_progress()
             self._set_busy(False)
             self._ask_status_mapping(event[2])
-        elif kind == "plan":
+        elif kind == "previewed":
             self._stop_progress()
             self._set_busy(False)
-            self._render_plan(event[1])
+            self._apply_snapshot(event[1])
         elif kind == "progress":
             index, total, record = event[1], event[2], event[3]
             self.progress.set(index / total if total else 1.0)
             self._set_status(f"正在搬运 {index}/{total}：{record.source.name}")
         elif kind == "executed":
             self._set_busy(False)
-            self._after_execution(event[1], event[2])
+            self._apply_snapshot(event[1])
+            self.progress.set(1.0)
+            self.tabs.set("摘要")
         elif kind == "error":
             self._stop_progress()
             self._set_busy(False)

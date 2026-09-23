@@ -1,6 +1,7 @@
 """领域模型：本项目的语言（见 CONTEXT.md）在代码里的落点。
 
 这里只有数据结构与纯规则，不含任何 I/O、界面或第三方依赖。
+「工作目录长什么样」（待分类在哪、输出文件夹叫什么）不属于领域语言，在 ``layout.py``。
 """
 
 from __future__ import annotations
@@ -10,15 +11,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # ---------------------------------------------------------------- 常量
-
-INBOX_DIR_NAME = "待分类"
-VIDEO_DIR_NAME = "视频"
-DEFAULT_OUTPUT_DIR_NAMES = {
-    "精修": "精修",
-    "保留": "保留",
-    "不保留": "不保留",
-    "视频": "视频",
-}
 
 #: 被当作视频的扩展名。需求只点名 MP4，这里顺带覆盖常见机型。
 VIDEO_EXTENSIONS = frozenset(
@@ -66,7 +58,12 @@ def is_video_name(name: str) -> bool:
 
 
 class Category(str, enum.Enum):
-    """三分类 + 视频。值是文件夹默认名，也是界面展示名。"""
+    """三分类 + 视频。值是文件夹默认名，也是界面展示名。
+
+    值同时也是 ``config.json`` 里 ``output_dir_names`` 的键、报告里的一列，
+    以及界面上表格的取值——所以别处一律用枚举成员当键，字符串只在读写文件时出现
+    （那道适配在 ``config.py``）。
+    """
 
     RETOUCH = "精修"
     KEEP = "保留"
@@ -77,6 +74,16 @@ class Category(str, enum.Enum):
     def is_classification(self) -> bool:
         """视频不参与三分类。"""
         return self is not Category.VIDEO
+
+    @property
+    def order(self) -> int:
+        """在计划、报告与界面里的先后。只有 ``CATEGORY_ORDER`` 一处定义。"""
+        return _CATEGORY_INDEX[self]
+
+
+#: 分类的先后。改这一行就等于改计划、报告与「需要留意」的排序。
+CATEGORY_ORDER = (Category.RETOUCH, Category.KEEP, Category.REJECT, Category.VIDEO)
+_CATEGORY_INDEX = {category: index for index, category in enumerate(CATEGORY_ORDER)}
 
 
 class Outcome(str, enum.Enum):
@@ -89,6 +96,26 @@ class Outcome(str, enum.Enum):
     TIME_UNREADABLE = "拍摄时间无法识别"
     NOTED = "提示"
     FAILED = "失败"
+
+    @property
+    def order(self) -> int:
+        """「需要留意」里先看哪一类。认不出来的取值排在最后。"""
+        return _OUTCOME_INDEX.get(self, len(OUTCOME_ORDER))
+
+
+#: 「需要留意」的类别先后：需要人动手的排前面。
+#: planner 排问题、reporter 排分组都用这一份，别按中文显示串排——那样改句文案就会改报告次序。
+OUTCOME_ORDER = (
+    Outcome.CONFLICT,
+    Outcome.AMBIGUOUS,
+    Outcome.UNMATCHED,
+    Outcome.TIME_UNREADABLE,
+    Outcome.FAILED,
+    Outcome.NOTED,
+    Outcome.LEFT_IN_PLACE,
+    Outcome.ALREADY_PLACED,
+)
+_OUTCOME_INDEX = {outcome: index for index, outcome in enumerate(OUTCOME_ORDER)}
 
 
 # ---------------------------------------------------------------- 输入侧
@@ -168,32 +195,22 @@ class StemGroup:
         return self.files[0].path.parent
 
 
-@dataclass
-class ScanResult:
-    """一次扫描的产物。"""
-
-    work_root: Path
-    inbox: Path
-    candidates: dict[str, StemGroup]  # 可搬运的素材（工作目录 + 待分类）
-    placed: dict[str, StemGroup]  # 输出文件夹里已就位的素材
-    csv_candidates: list[Path]
-
-    @property
-    def candidate_file_count(self) -> int:
-        return sum(len(g.files) for g in self.candidates.values())
-
-
 # ---------------------------------------------------------------- 计划侧
 
 
 @dataclass(frozen=True)
 class MoveAction:
-    """一条待执行的搬运。"""
+    """一条待执行的搬运。
+
+    ``size`` 由扫描时量好带进来：体积因此是纯计算，不必再去 stat 一遍磁盘
+    （在没开长路径支持的机器上，那一次 stat 是会失败的）。
+    """
 
     stem: str
     category: Category
     source: Path
     target: Path
+    size: int = 0
 
 
 @dataclass(frozen=True)
@@ -222,26 +239,27 @@ class MovePlan:
 
     @property
     def total_bytes(self) -> int:
-        total = 0
-        for action in self.actions:
-            try:
-                total += action.source.stat().st_size
-            except OSError:
-                continue
-        return total
+        """预计搬运体积。纯计算：大小在扫描时就量好了。"""
+        return sum(action.size for action in self.actions)
+
+    def covered_stems(self) -> set[str]:
+        """既进了计划、又被提示过的主干。
+
+        「扫描范围内每个素材要么被搬走、要么带着原因留下」这条不变量可以据此断言
+        （见 ``planner._add_uncovered``）。
+        """
+        return {action.stem for action in self.actions} | {issue.stem for issue in self.issues}
 
     def counts_by_category(self) -> dict[Category, tuple[int, int]]:
-        """分类 -> (群数, 文件数)。"""
+        """分类 -> (群数, 文件数)。顺序取 ``Category.order``。"""
         stems: dict[Category, set[str]] = {}
         files: dict[Category, int] = {}
         for action in self.actions:
             stems.setdefault(action.category, set()).add(action.stem)
             files[action.category] = files.get(action.category, 0) + 1
-        order = [Category.RETOUCH, Category.KEEP, Category.REJECT, Category.VIDEO]
         return {
             category: (len(stems[category]), files[category])
-            for category in order
-            if category in stems
+            for category in sorted(stems, key=lambda item: item.order)
         }
 
     def issues_by_outcome(self) -> dict[Outcome, list[Issue]]:

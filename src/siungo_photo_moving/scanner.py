@@ -1,23 +1,27 @@
-"""扫描：把工作目录 + 待分类 两层里的素材归成「同主群」。"""
+"""扫描：把工作目录 + 待分类 两层里的素材归成「同主群」。
+
+「哪些文件夹要看」由 ``layout.WorkLayout`` 说了算；这里只负责真的去看，
+并把结果装成一份可传值的 ``ScanResult``。
+"""
 
 from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Sequence
 from pathlib import Path
 
 from .domain import (
     CSV_EXTENSION,
-    INBOX_DIR_NAME,
     MEDIA_EXTENSIONS,
     SIDECAR_EXTENSIONS,
     AssetFile,
-    ScanResult,
     StemGroup,
     is_video_name,
     normalise_stem,
 )
 from .errors import WorkRootError
+from .layout import ScanResult, WorkLayout
 from .paths import as_long_path, path_exists, path_is_dir
 from .reporter import is_report_file
 
@@ -105,51 +109,62 @@ def merge_groups(target: dict[str, StemGroup], extra: dict[str, StemGroup]) -> N
             existing.files.sort(key=lambda item: item.path.name.lower())
 
 
-def scan(work_root: Path, output_dir_names: dict[str, str]) -> ScanResult:
-    """扫描工作目录。
-
-    - 候选素材：工作根目录 + ``待分类/`` 两层里的文件
-    - 已就位素材：各输出文件夹里的文件（只用于判断幂等与重复运行）
-    - 选片清单候选：上述两层里的 ``.csv``
-    """
-    root = Path(work_root)
+def check_root(layout: WorkLayout) -> None:
+    """工作根目录必须是一个存在的文件夹；不是就抛 ``WorkRootError``。"""
+    root = Path(layout.root)
     if not path_exists(root):
         raise WorkRootError(f"工作目录不存在：{root}")
     if not path_is_dir(root):
         raise WorkRootError(f"工作目录不是文件夹：{root}")
 
-    inbox = root / INBOX_DIR_NAME
-    candidate_files = [*iter_files(root), *iter_files(inbox)]
+
+def list_csv_candidates(
+    layout: WorkLayout, files: Sequence[Path] | None = None
+) -> list[Path]:
+    """列出两层里的选片清单候选。
+
+    只看文件名，**不 stat 素材**：列一个下拉框不该付整次扫描的代价，
+    那是「预览」才需要做的事。整理报告要排除掉——它的表头含「原文件名」「分类」，
+    会被列名同义词当成第二份选片清单。
+    """
+    if files is None:
+        files = [path for folder in layout.media_dirs for path in iter_files(folder)]
+    found = {
+        path
+        for path in files
+        if path.suffix.lower() == CSV_EXTENSION and not is_report_file(path)
+    }
+    return sorted(found, key=lambda item: item.name.lower())
+
+
+def scan(layout: WorkLayout) -> ScanResult:
+    """按 ``layout`` 扫一遍工作目录，返回快照。
+
+    - 候选素材：工作根目录 + ``待分类/`` 两层里的文件
+    - 已就位素材：各输出文件夹里的文件（只用于判断幂等与重复运行）
+    - 选片清单候选：上述两层里的 ``.csv``
+    """
+    check_root(layout)
+
+    candidate_files = [path for folder in layout.media_dirs for path in iter_files(folder)]
     candidates = group_files(candidate_files)
 
     placed: dict[str, StemGroup] = {}
-    seen_dirs: set[str] = set()
-    for name in output_dir_names.values():
-        if not name or name in seen_dirs:
-            continue
-        seen_dirs.add(name)
-        merge_groups(placed, group_files(iter_files(root / name)))
+    for folder in layout.output_dirs:
+        merge_groups(placed, group_files(iter_files(folder)))
 
-    csv_candidates = sorted(
-        {
-            path
-            for path in candidate_files
-            if path.suffix.lower() == CSV_EXTENSION and not is_report_file(path)
-        },
-        key=lambda item: item.name.lower(),
-    )
+    csv_candidates = list_csv_candidates(layout, candidate_files)
 
     log.info(
         "扫描完成：候选 %d 群 / %d 个文件；已就位 %d 群；清单候选 %d 份",
         len(candidates),
-        sum(len(g.files) for g in candidates.values()),
+        sum(len(group.files) for group in candidates.values()),
         len(placed),
         len(csv_candidates),
     )
 
     return ScanResult(
-        work_root=root,
-        inbox=inbox,
+        layout=layout,
         candidates=candidates,
         placed=placed,
         csv_candidates=csv_candidates,

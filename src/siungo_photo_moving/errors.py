@@ -14,12 +14,11 @@ class CsvParseError(SiungoError):
 class StatusMappingRequired(SiungoError):
     """选片清单里出现了未识别的状态取值，必须先由人指定归属。
 
-    ``unknown`` 按出现顺序给出，``suggested`` 是每个取值的推荐归属。
+    ``unknown`` 按出现顺序给出；默认归属由 ``csv_reader.DEFAULT_UNKNOWN_CATEGORY`` 说了算。
     """
 
-    def __init__(self, unknown: list[str], suggested: dict[str, str] | None = None) -> None:
+    def __init__(self, unknown: list[str]) -> None:
         self.unknown = unknown
-        self.suggested = suggested or {}
         super().__init__("选片清单中存在未识别的状态取值：" + "、".join(unknown))
 
 

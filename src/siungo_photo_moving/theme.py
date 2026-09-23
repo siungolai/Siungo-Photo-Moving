@@ -1,6 +1,12 @@
 """烧鹅品牌视觉：暖橙 / 米白 / 暗棕，日间与夜间双主题。
 
-配色取自品牌设计稿 v1.1。夜间模式用更亮的橙，保证按钮文字对比度仍达 WCAG AA。
+配色与字体都是**值**：由 ``appearance`` 参数决定，调用方拿着值走。
+不读全局状态，是因为一旦颜色藏在全局里，切换主题就只能靠调用方把每一样东西
+再手工刷一遍（见 ``App._apply_tree_colors``）。
+
+``install_theme`` 里那一次写文件是 CustomTkinter 逼的——它的主题 API 只收文件路径
+或内置名（``ThemeManager.load_theme`` 内部直接 ``open()``），传不了 dict。
+那一步是实现细节，不属于这个 module 的 interface。
 """
 
 from __future__ import annotations
@@ -9,10 +15,13 @@ import contextlib
 import json
 import logging
 import tkinter.font as tkfont
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import customtkinter as ctk
 
+from .domain import Category
 from .paths import app_data_dir
 
 log = logging.getLogger(__name__)
@@ -30,17 +39,22 @@ BROWN_LINE = "#3A322D"
 LINE_LIGHT = "#E6DED4"
 WHITE = "#FFFFFF"
 
-MUTED_LIGHT = "#7A6C63"
-MUTED_DARK = "#B5A79C"
+#: 次要文字色（浅色主题, 深色主题）。
+MUTED = (MUTED_LIGHT, MUTED_DARK) = ("#7A6C63", "#B5A79C")
 
-OK_LIGHT = "#2F7D53"
-OK_DARK = "#6EE7A8"
-WARN_LIGHT = "#B45309"
-WARN_DARK = "#FBBF24"
-DANGER_LIGHT = "#B91C1C"
-DANGER_DARK = "#F87171"
+OK = (OK_LIGHT, OK_DARK) = ("#2F7D53", "#6EE7A8")
+WARN = (WARN_LIGHT, WARN_DARK) = ("#B45309", "#FBBF24")
+DANGER = (DANGER_LIGHT, DANGER_DARK) = ("#B91C1C", "#F87171")
 
-#: 表格（ttk.Treeview）用的颜色，跟随主题切换。
+#: 分类 -> 强调色（浅色主题, 深色主题）。
+CATEGORY_COLORS: dict[Category, tuple[str, str]] = {
+    Category.RETOUCH: (ORANGE, ORANGE_BRIGHT),
+    Category.KEEP: (OK_LIGHT, OK_DARK),
+    Category.REJECT: (MUTED_LIGHT, MUTED_DARK),
+    Category.VIDEO: (WARN_LIGHT, WARN_DARK),
+}
+
+#: 表格（ttk.Treeview）用的颜色。
 TREE_COLORS = {
     "light": {
         "background": WHITE,
@@ -60,14 +74,6 @@ TREE_COLORS = {
         "selected": "#4A3A31",
         "selected_foreground": CREAM,
     },
-}
-
-#: 分类对应的强调色（浅色主题, 深色主题）。
-CATEGORY_COLORS = {
-    "精修": (ORANGE, ORANGE_BRIGHT),
-    "保留": (OK_LIGHT, OK_DARK),
-    "不保留": (MUTED_LIGHT, MUTED_DARK),
-    "视频": (WARN_LIGHT, WARN_DARK),
 }
 
 HEADING_FONT_CANDIDATES = (
@@ -94,6 +100,121 @@ BODY_FONT_CANDIDATES = (
 MONO_FONT_CANDIDATES = ("Cascadia Mono", "Consolas", "Courier New")
 
 _THEME_FILE_NAME = "siungo-brand.json"
+
+#: 品牌色在浅色/深色主题下各自的取值。
+_TWO_TONE = {
+    "brand": (ORANGE, ORANGE_BRIGHT),
+    "brand_hover": (ORANGE_HOVER, ORANGE_BRIGHT_HOVER),
+    "muted": (MUTED_LIGHT, MUTED_DARK),
+    "ok": (OK_LIGHT, OK_DARK),
+    "warn": (WARN_LIGHT, WARN_DARK),
+    "danger": (DANGER_LIGHT, DANGER_DARK),
+}
+
+
+# ---------------------------------------------------------------- 值对象
+
+
+@dataclass(frozen=True)
+class Palette:
+    """一套配色。拿着它就不用再去问「现在是白天还是晚上」。"""
+
+    appearance: str
+    brand: str
+    brand_hover: str
+    muted: str
+    ink: str
+    ok: str
+    warn: str
+    danger: str
+    tree: Mapping[str, str]
+    categories: Mapping[Category, str]
+
+    def category(self, category: Category) -> str:
+        """某个分类在表格与按钮上的强调色。"""
+        return self.categories.get(category, self.ink)
+
+    def outline_button_kwargs(self) -> dict:
+        """次要按钮（描边、无填充）的配色。
+
+        必须显式给 text_color：CTk 的透明按钮仍会继承主题的米白字色，
+        在日间的白卡片上会变成看不见的白字。
+        """
+        background = BROWN_SOFT if self.appearance == "dark" else "#F3E7DC"
+        border = BROWN_LINE if self.appearance == "dark" else LINE_LIGHT
+        return {
+            "fg_color": "transparent",
+            "border_width": 1,
+            "border_color": border,
+            "text_color": self.brand,
+            "hover_color": background,
+        }
+
+
+@dataclass(frozen=True)
+class Fonts:
+    """三套字体。字体族只查一次，之后每处直接用。"""
+
+    heading_family: str = field(default="TkDefaultFont")
+    body_family: str = field(default="TkDefaultFont")
+    mono_family: str = field(default="TkDefaultFont")
+
+    def heading(self, size: int = 22, weight: str = "bold") -> ctk.CTkFont:
+        return ctk.CTkFont(family=self.heading_family, size=size, weight=weight)
+
+    def body(self, size: int = 13, weight: str = "normal") -> ctk.CTkFont:
+        return ctk.CTkFont(family=self.body_family, size=size, weight=weight)
+
+    def mono(self, size: int = 12) -> ctk.CTkFont:
+        return ctk.CTkFont(family=self.mono_family, size=size)
+
+
+def _pick_font(candidates: tuple[str, ...], fallback: str = "TkDefaultFont") -> str:
+    """从候选里挑一个系统上真实存在的字体。"""
+    try:
+        available = {name.lower() for name in tkfont.families()}
+    except Exception:  # noqa: BLE001 - 字体枚举失败不该让程序起不来
+        return fallback
+    for name in candidates:
+        if name.lower() in available:
+            return name
+    return fallback
+
+
+def fonts() -> Fonts:
+    """当前系统上可用的三套字体。"""
+    return Fonts(
+        heading_family=_pick_font(HEADING_FONT_CANDIDATES),
+        body_family=_pick_font(BODY_FONT_CANDIDATES),
+        mono_family=_pick_font(MONO_FONT_CANDIDATES),
+    )
+
+
+def current_appearance() -> str:
+    """'light' 或 'dark'（把 CTk 里的 system 解析成实际值）。"""
+    return "dark" if ctk.get_appearance_mode().lower() == "dark" else "light"
+
+
+def palette(appearance: str | None = None) -> Palette:
+    """某个主题下的配色。``appearance`` 省略或给 ``system`` 时看当前实际外观。"""
+    mode = appearance if appearance in ("light", "dark") else current_appearance()
+    index = 1 if mode == "dark" else 0
+    colors = {
+        name: tones[index] for name, tones in _TWO_TONE.items()
+    }
+    ink = CREAM if mode == "dark" else BROWN
+    return Palette(
+        appearance=mode,
+        ink=ink,
+        tree=TREE_COLORS[mode],
+        categories={
+            category: tones[index] for category, tones in CATEGORY_COLORS.items()
+        },
+        **colors,
+    )
+
+
+# ---------------------------------------------------------------- 主题安装
 
 
 def _theme_dict() -> dict:
@@ -260,41 +381,11 @@ def apply_appearance(appearance: str) -> None:
     ctk.set_appearance_mode(appearance)
 
 
-def current_appearance() -> str:
-    """'light' 或 'dark'（把 system 解析成实际值）。"""
-    return "dark" if ctk.get_appearance_mode().lower() == "dark" else "light"
-
-
-def pick_font(candidates: tuple[str, ...], fallback: str = "TkDefaultFont") -> str:
-    """从候选里挑一个系统上真实存在的字体。"""
-    try:
-        available = {name.lower() for name in tkfont.families()}
-    except Exception:  # noqa: BLE001 - 字体枚举失败不该让程序起不来
-        return fallback
-    for name in candidates:
-        if name.lower() in available:
-            return name
-    return fallback
-
-
-def heading_font(size: int = 22, weight: str = "bold") -> ctk.CTkFont:
-    return ctk.CTkFont(family=pick_font(HEADING_FONT_CANDIDATES), size=size, weight=weight)
-
-
-def body_font(size: int = 13, weight: str = "normal") -> ctk.CTkFont:
-    return ctk.CTkFont(family=pick_font(BODY_FONT_CANDIDATES), size=size, weight=weight)
-
-
-def mono_font(size: int = 12) -> ctk.CTkFont:
-    return ctk.CTkFont(family=pick_font(MONO_FONT_CANDIDATES), size=size)
-
-
-def style_treeview(widget, appearance: str | None = None) -> None:
-    """给 ttk.Treeview 套上当前主题的颜色。"""
+def style_treeview(widget, palette_value: Palette, fonts_value: Fonts) -> None:
+    """给 ttk.Treeview 套上给定配色与字体。"""
     from tkinter import ttk
 
-    mode = appearance or current_appearance()
-    colors = TREE_COLORS.get(mode, TREE_COLORS["light"])
+    colors = palette_value.tree
     style = ttk.Style(widget)
     # 个别 Tk 主题包不认 clam，套不上就用系统默认的，不该因此崩溃。
     with contextlib.suppress(Exception):
@@ -306,14 +397,14 @@ def style_treeview(widget, appearance: str | None = None) -> None:
         foreground=colors["foreground"],
         rowheight=26,
         borderwidth=0,
-        font=(pick_font(BODY_FONT_CANDIDATES), 10),
+        font=(fonts_value.body_family, 10),
     )
     style.configure(
         "Siungo.Treeview.Heading",
         background=colors["heading_background"],
         foreground=colors["heading_foreground"],
         relief="flat",
-        font=(pick_font(BODY_FONT_CANDIDATES), 10, "bold"),
+        font=(fonts_value.body_family, 10, "bold"),
     )
     style.map(
         "Siungo.Treeview",
@@ -321,26 +412,6 @@ def style_treeview(widget, appearance: str | None = None) -> None:
         foreground=[("selected", colors["selected_foreground"])],
     )
     style.map("Siungo.Treeview.Heading", background=[("active", colors["heading_background"])])
-
-
-def outline_button_kwargs() -> dict:
-    """次要按钮（描边、无填充）的配色。
-
-    必须显式给 text_color：CTk 的透明按钮仍会继承主题的米白字色，
-    在日间的白卡片上会变成看不见的白字。
-    """
-    return {
-        "fg_color": "transparent",
-        "border_width": 1,
-        "border_color": (LINE_LIGHT, BROWN_LINE),
-        "text_color": (ORANGE, ORANGE_BRIGHT),
-        "hover_color": ("#F3E7DC", "#2E2825"),
-    }
-
-
-def category_color(category: str) -> str:
-    light, dark = CATEGORY_COLORS.get(category, (BROWN, CREAM))
-    return dark if current_appearance() == "dark" else light
 
 
 def icon_path() -> Path | None:

@@ -52,10 +52,6 @@ class MatchOutcome:
     def matched(self) -> dict[str, ListRow]:
         return {**self.by_stem, **self.by_time}
 
-    @property
-    def ambiguous_rows(self) -> list[ListRow]:
-        return [row for row, _ in self.ambiguous]
-
 
 def match_rows(
     parsed: ParsedList,

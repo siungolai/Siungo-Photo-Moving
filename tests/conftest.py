@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from siungo_photo_moving.config import AppConfig
-from siungo_photo_moving.domain import INBOX_DIR_NAME
+from siungo_photo_moving.layout import INBOX_DIR_NAME
 
 
 @pytest.fixture

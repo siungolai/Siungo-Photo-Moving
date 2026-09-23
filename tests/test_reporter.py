@@ -6,8 +6,9 @@ import csv
 import re
 from pathlib import Path
 
-from siungo_photo_moving.domain import Category
+from siungo_photo_moving.domain import Category, Outcome
 from siungo_photo_moving.executor import execute
+from siungo_photo_moving.layout import WorkLayout
 from siungo_photo_moving.reporter import (
     REPORT_HEADER,
     build_rows,
@@ -17,6 +18,7 @@ from siungo_photo_moving.reporter import (
     summary_lines,
     write_report,
 )
+from siungo_photo_moving.scanner import scan
 from siungo_photo_moving.workflow import plan_for, prepare
 
 
@@ -26,7 +28,7 @@ def _plan(job, make_list, write_files, config, rows, files=None):
         files = [row[0] for row in rows]
     write_files(*files)
     path = make_list(rows)
-    return plan_for(prepare(job, path, config), config)
+    return plan_for(prepare(scan(WorkLayout(job)), path))
 
 
 def test_default_report_path_lives_in_work_root(job: Path) -> None:
@@ -130,3 +132,25 @@ def test_counts_by_category_order(job, write_files, make_list, config) -> None:
     plan = _plan(job, make_list, write_files, config, [("A1.JPG", "精修"), ("A2.JPG", "保留")])
     counts = plan.counts_by_category()
     assert list(counts) == [Category.RETOUCH, Category.KEEP]
+
+
+def test_issue_sections_follow_priority_not_wording(
+    job, write_files, make_list, config
+) -> None:
+    """「需要留意」的先后来自 domain 的优先级，不来自中文文案。
+
+    以前这里按 ``outcome.value``（中文显示串）排，改一句提示文案就会悄悄改掉报告次序。
+    """
+    write_files("A2.JPG")  # 待分类
+    write_files("A2.JPG", folder="保留")  # 同名冲突
+    write_files("CLIP.MP4")
+    path = make_list([("A2.JPG", "保留"), ("CLIP.MP4", "精修")])
+    plan = plan_for(prepare(scan(WorkLayout(job)), path))
+
+    text = "\n".join(summary_lines(plan))
+    conflict = text.index(Outcome.CONFLICT.value)
+    noted = text.index(Outcome.NOTED.value)
+
+    # 按文案排会把「提示」放前面；按优先级排是「目标同名，跳过」在前。
+    assert Outcome.NOTED.value < Outcome.CONFLICT.value
+    assert conflict < noted

@@ -7,7 +7,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from .domain import Category, ExecutionResult, MovePlan
+from .domain import ExecutionResult, MovePlan
 from .paths import path_exists
 
 log = logging.getLogger(__name__)
@@ -18,13 +18,6 @@ REPORT_HEADER = ["序号", "文件主干", "分类", "原文件名", "原路径"
 #: 会被列名同义词当成第二份选片清单。
 REPORT_FILE_PREFIX = "整理报告_"
 REPORT_FILE_SUFFIX = ".csv"
-
-_CATEGORY_ORDER = {
-    Category.RETOUCH: 0,
-    Category.KEEP: 1,
-    Category.REJECT: 2,
-    Category.VIDEO: 3,
-}
 
 
 def default_report_path(work_root: Path) -> Path:
@@ -119,7 +112,7 @@ def summary_lines(plan: MovePlan, result: ExecutionResult | None = None) -> list
     counts = plan.counts_by_category()
     if counts:
         lines.append("")
-        for category in sorted(counts, key=lambda item: _CATEGORY_ORDER.get(item, 99)):
+        for category in sorted(counts, key=lambda item: item.order):
             stems, files = counts[category]
             lines.append(f"  {category.value}：{stems} 群 / {files} 个文件")
     else:
@@ -129,7 +122,7 @@ def summary_lines(plan: MovePlan, result: ExecutionResult | None = None) -> list
     if issues:
         lines.append("")
         lines.append("需要你留意：")
-        for outcome in sorted(issues, key=lambda item: item.value):
+        for outcome in sorted(issues, key=lambda item: item.order):
             lines.append(f"  {outcome.value}：{len(issues[outcome])} 条")
     return lines
 

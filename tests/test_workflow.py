@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from siungo_photo_moving.config import AppConfig
 from siungo_photo_moving.domain import Category
 from siungo_photo_moving.errors import ListNotFoundError, StatusMappingRequired
+from siungo_photo_moving.layout import WorkLayout
 from siungo_photo_moving.scanner import scan
 from siungo_photo_moving.workflow import choose_list, find_list, prepare
 
 
 def _scan(job):
-    return scan(job, AppConfig().output_dir_names)
+    return scan(WorkLayout(job))
 
 
 def test_find_list_when_there_is_exactly_one(job, make_list) -> None:
@@ -45,18 +45,18 @@ def test_find_list_in_inbox(job, make_list) -> None:
     assert find_list(_scan(job)) == path
 
 
-def test_prepare_rejects_unknown_status(job, write_files, make_list, config) -> None:
+def test_prepare_rejects_unknown_status(job, write_files, make_list) -> None:
     write_files("A1.JPG")
     path = make_list([("A1.JPG", "待定")])
     with pytest.raises(StatusMappingRequired) as excinfo:
-        prepare(job, path, config)
+        prepare(_scan(job), path)
     assert excinfo.value.unknown == ["待定"]
 
 
-def test_prepare_autodetects_list(job, write_files, make_list, config) -> None:
+def test_prepare_autodetects_list(job, write_files, make_list) -> None:
     write_files("A1.JPG")
     path = make_list([("A1.JPG", "保留")], folder="待分类")
-    task = prepare(job, None, config)
+    task = prepare(_scan(job), None)
     assert task.parsed.path == path
     assert task.work_root == job
     assert set(task.scan.candidates) == {"A1"}
@@ -114,17 +114,17 @@ def test_choose_list_asks_the_human_when_none_looks_like_a_list(job, write_files
 # ---------------------------------------------------------------- 状态映射
 
 
-def test_prepare_accepts_a_human_made_status_mapping(job, write_files, make_list, config) -> None:
+def test_prepare_accepts_a_human_made_status_mapping(job, write_files, make_list) -> None:
     """人工指定过归属的状态，不该再拦一次。"""
     write_files("A1.JPG")
     path = make_list([("A1.JPG", "待定")])
-    task = prepare(job, path, config, {"待定": Category.KEEP})
+    task = prepare(_scan(job), path, {"待定": Category.KEEP})
     assert task.parsed.rows[0].category is Category.KEEP
 
 
-def test_prepare_raises_only_for_statuses_left_unmapped(job, write_files, make_list, config) -> None:
+def test_prepare_raises_only_for_statuses_left_unmapped(job, write_files, make_list) -> None:
     write_files("A1.JPG")
     path = make_list([("A1.JPG", "待定"), ("A2.JPG", "再看看")])
     with pytest.raises(StatusMappingRequired) as excinfo:
-        prepare(job, path, config, {"待定": Category.KEEP})
+        prepare(_scan(job), path, {"待定": Category.KEEP})
     assert excinfo.value.unknown == ["再看看"]

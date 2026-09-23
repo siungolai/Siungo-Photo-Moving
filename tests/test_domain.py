@@ -5,8 +5,10 @@ from __future__ import annotations
 import pytest
 
 from siungo_photo_moving.domain import (
+    CATEGORY_ORDER,
     MEDIA_EXTENSIONS,
     Category,
+    Outcome,
     StemGroup,
     is_video_name,
     normalise_stem,
@@ -51,6 +53,20 @@ def test_category_classification_flag() -> None:
     assert Category.RETOUCH.is_classification
     assert Category.REJECT.is_classification
     assert not Category.VIDEO.is_classification
+
+
+def test_category_order_comes_from_one_place() -> None:
+    """分类的先后只有 ``CATEGORY_ORDER`` 一处定义，枚举成员从它取号。"""
+    assert [category.order for category in CATEGORY_ORDER] == [0, 1, 2, 3]
+    assert Category.RETOUCH.order < Category.KEEP.order < Category.REJECT.order
+    assert Category.VIDEO.order == 3
+
+
+def test_outcome_order_puts_actionable_ones_first() -> None:
+    """需要人动手的排在提示前面。"""
+    assert Outcome.CONFLICT.order < Outcome.AMBIGUOUS.order < Outcome.UNMATCHED.order
+    assert Outcome.UNMATCHED.order < Outcome.NOTED.order
+    assert Outcome.NOTED.order < Outcome.ALREADY_PLACED.order
 
 
 def test_stem_group_is_video_only_when_all_media_are_video(tmp_path) -> None:

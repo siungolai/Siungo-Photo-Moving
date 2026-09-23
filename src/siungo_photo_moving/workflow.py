@@ -1,7 +1,10 @@
-"""流程编排：把扫描、解析、计划串成界面与命令行共用的几步。
+"""流程编排：把「扫描快照 + 选片清单」串成一次任务。
 
-界面只负责"显示"和"问人"，挑选清单、解析、拦截未识别状态这些规则都在这里，
+挑选清单、解析、拦截未识别状态这些规则都在这里，界面与将来的命令行共用一份，
 免得两边各写一份、日后跑偏。
+
+扫描不在这里做：快照由调用方扫一次交进来（见 ``session.TaskSession``），
+一次预览不该把同一次拍摄看两遍。
 """
 
 from __future__ import annotations
@@ -11,12 +14,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import AppConfig
 from .csv_reader import apply_status_mapping, is_probable_list, parse_list, unknown_statuses
-from .domain import Category, MovePlan, ParsedList, ScanResult
+from .domain import Category, MovePlan, ParsedList
 from .errors import ListNotFoundError, StatusMappingRequired
+from .layout import ScanResult
 from .planner import build_plan
-from .scanner import scan
 
 log = logging.getLogger(__name__)
 
@@ -101,17 +103,15 @@ def find_list(scan_result: ScanResult) -> Path:
 
 
 def prepare(
-    work_root: Path,
-    list_path: Path | None,
-    config: AppConfig,
+    scan_result: ScanResult,
+    list_path: Path | None = None,
     status_mapping: dict[str, Category] | None = None,
 ) -> Task:
-    """扫描 + 解析。
+    """把一份扫描快照与一份选片清单凑成一次任务。
 
     清单里出现未识别状态、且 ``status_mapping`` 里也没有指定归属时，
     抛 ``StatusMappingRequired``（接口返回说明要问人）。
     """
-    scan_result = scan(work_root, config.output_dir_names)
     chosen = list_path or find_list(scan_result)
     parsed = parse_list(chosen)
     if status_mapping:
@@ -124,7 +124,6 @@ def prepare(
 
 def plan_for(
     task: Task,
-    config: AppConfig,
     *,
     extract_videos: bool = True,
     fallback_by_time: bool = True,
@@ -132,7 +131,6 @@ def plan_for(
     return build_plan(
         task.scan,
         task.parsed,
-        config,
         extract_videos=extract_videos,
         fallback_by_time=fallback_by_time,
     )

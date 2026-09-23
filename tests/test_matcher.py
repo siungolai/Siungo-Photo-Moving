@@ -5,8 +5,8 @@ from __future__ import annotations
 import datetime
 import os
 
-from siungo_photo_moving.config import AppConfig
 from siungo_photo_moving.csv_reader import parse_list
+from siungo_photo_moving.layout import WorkLayout
 from siungo_photo_moving.matcher import match_rows, parse_shot_time
 from siungo_photo_moving.scanner import scan
 
@@ -19,7 +19,7 @@ def _stamp_for(epoch: float) -> str:
 
 
 def _candidates(job):
-    return scan(job, AppConfig().output_dir_names).candidates
+    return scan(WorkLayout(job)).candidates
 
 
 def test_parse_shot_time_roundtrip() -> None:

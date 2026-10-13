@@ -119,3 +119,64 @@ def test_duplicate_stem_in_list_keeps_first_row(job, write_files, make_list) -> 
     )
     outcome = match_rows(parsed, _candidates(job))
     assert outcome.by_stem["A1"].status_raw == "精修"
+
+
+# ---------------------------------------------------------------- 后缀剥离（ADR-0004）
+
+
+def test_suffix_stem_match(job, write_files, make_list) -> None:
+    """清单文件名带「_后缀」时，主干去后缀后唯一命中即匹配。"""
+    write_files("SIU0001.JPG", "SIU0001.ARW")
+    parsed = parse_list(make_list([("siu0001_烧鹅濑酱.jpg", "保留")]))
+    outcome = match_rows(parsed, _candidates(job))
+    assert set(outcome.by_stem_suffix) == {"SIU0001"}
+    assert outcome.by_stem == {}
+    assert outcome.unmatched == []
+    assert outcome.ambiguous == []
+
+
+def test_suffix_stem_match_without_time_fallback(job, write_files, make_list) -> None:
+    """后缀剥离是主干匹配，不受「关闭时间兜底」影响。"""
+    write_files("SIU0001.JPG")
+    parsed = parse_list(make_list([("siu0001_后缀.jpg", "精修", "", "")]))
+    outcome = match_rows(parsed, _candidates(job), fallback_by_time=False)
+    assert set(outcome.by_stem_suffix) == {"SIU0001"}
+    assert outcome.unmatched == []
+
+
+def test_suffix_stem_match_yields_to_exact_match(job, write_files, make_list) -> None:
+    """主干已被精确匹配占用时，同主干的带后缀行不得再认领。"""
+    write_files("A1.JPG")
+    parsed = parse_list(make_list([("A1.JPG", "精修"), ("A1_后缀.JPG", "保留")]))
+    outcome = match_rows(parsed, _candidates(job))
+    assert set(outcome.by_stem) == {"A1"}
+    assert outcome.by_stem_suffix == {}
+    assert [row.stem for row in outcome.unmatched] == ["A1_后缀"]
+
+
+def test_suffix_stem_match_requires_unique_prefix(job, write_files, make_list) -> None:
+    """前缀不唯一（磁盘上多个候选主干）时不猜，交给时间兜底。"""
+    write_files("A.JPG", "A_B.JPG")
+    parsed = parse_list(make_list([("A_B_C.JPG", "保留")]))
+    outcome = match_rows(parsed, _candidates(job))
+    assert outcome.by_stem_suffix == {}
+    assert len(outcome.unmatched) == 1
+
+
+def test_suffix_stem_match_two_rows_one_base_do_not_guess(
+    job, write_files, make_list
+) -> None:
+    """两行清单剥离到同一主干：哪行是哪个无法知道，不猜。"""
+    paths = write_files("A.JPG")
+    os.utime(paths[0], (EPOCH, EPOCH))
+    parsed = parse_list(
+        make_list(
+            [
+                ("A_甲.JPG", "保留", "", _stamp_for(EPOCH)),
+                ("A_乙.JPG", "精修", "", _stamp_for(EPOCH)),
+            ]
+        )
+    )
+    outcome = match_rows(parsed, _candidates(job))
+    assert outcome.by_stem_suffix == {}
+    assert len(outcome.ambiguous) == 2

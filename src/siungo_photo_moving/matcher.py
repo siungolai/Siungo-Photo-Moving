@@ -1,4 +1,4 @@
-"""匹配：文件主干优先，拍摄时间兜底，歧义绝不猜（ADR-0001）。"""
+"""匹配：文件主干优先，文件名后缀可剥离，时间兜底，歧义绝不猜（ADR-0001/0004）。"""
 
 from __future__ import annotations
 
@@ -36,11 +36,22 @@ def parse_shot_time(text: str) -> int | None:
     return None
 
 
+def _stem_prefixes(stem: str) -> list[str]:
+    """把主干按「_」切开的全部非空前缀，即去后缀后的候选主干。
+
+    清单文件名常带拍摄主题后缀（如 ``20261010-SIU05115_烧鹅濑酱``），
+    主干对不上磁盘；按 ``_`` 切开的前缀才是磁盘上的主干（见 ADR-0004）。
+    """
+    return [stem[:index] for index, char in enumerate(stem) if char == "_" and index > 0]
+
+
 @dataclass
 class MatchOutcome:
-    """匹配结果。``by_stem`` 与 ``by_time`` 的键都是文件主干。"""
+    """匹配结果。``by_stem``、``by_stem_suffix`` 与 ``by_time`` 的键都是文件主干。"""
 
     by_stem: dict[str, ListRow] = field(default_factory=dict)
+    #: 主干带「_后缀」的行，去后缀后唯一命中的匹配（见 ADR-0004）。
+    by_stem_suffix: dict[str, ListRow] = field(default_factory=dict)
     by_time: dict[str, ListRow] = field(default_factory=dict)
     unmatched: list[ListRow] = field(default_factory=list)
     ambiguous: list[tuple[ListRow, list[str]]] = field(default_factory=list)
@@ -50,7 +61,7 @@ class MatchOutcome:
 
     @property
     def matched(self) -> dict[str, ListRow]:
-        return {**self.by_stem, **self.by_time}
+        return {**self.by_stem, **self.by_stem_suffix, **self.by_time}
 
 
 def match_rows(
@@ -71,6 +82,29 @@ def match_rows(
             outcome.by_stem[row.stem] = row
         else:
             pending.append(row)
+
+    # 后缀剥离：清单文件名带「_后缀」（如「20261010-SIU05115_烧鹅濑酱」）时，
+    # 主干对不上磁盘。按「_」切开的前缀在磁盘上唯一且未被占用才认领，
+    # 绝不猜（ADR-0004）。这层属于主干匹配，不受「时间兜底」开关影响。
+    claimed = set(outcome.by_stem)
+    stripped: dict[str, list[ListRow]] = {}
+    for row in pending:
+        bases = {
+            prefix
+            for prefix in _stem_prefixes(row.stem)
+            if prefix in candidates and prefix not in claimed
+        }
+        if len(bases) == 1:
+            stripped.setdefault(bases.pop(), []).append(row)
+    suffix_matched: list[ListRow] = []
+    for stem, rows in sorted(stripped.items()):
+        if len(rows) == 1:
+            outcome.by_stem_suffix[stem] = rows[0]
+            suffix_matched.append(rows[0])
+    if suffix_matched:
+        log.info("后缀剥离主干匹配 %d 行", len(suffix_matched))
+        matched_ids = {id(row) for row in suffix_matched}
+        pending = [row for row in pending if id(row) not in matched_ids]
 
     if not pending:
         return outcome

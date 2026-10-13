@@ -28,6 +28,9 @@ version/
 /_gui_smoke.py
 /_gui_e2e.py
 
+# ---- 工具产物，不入库 ----
+/.acl-report/
+
 # ---- 编辑器 / 系统 ----
 .vscode/
 .idea/

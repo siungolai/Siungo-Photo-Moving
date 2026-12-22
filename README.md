@@ -266,4 +266,4 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 ## 许可
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)

@@ -8,14 +8,14 @@ dynamic = ["version"]
 description = "依据选片清单，把一次拍摄的素材按「精修 / 保留 / 不保留」三类搬到对应文件夹的 Windows 桌面工具"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Siungo" }]
 keywords = ["photography", "lightroom", "selection", "workflow", "windows"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Win32 (MS Windows)",
     "Intended Audience :: End Users/Desktop",
-    "License :: OSI Approved :: MIT License",
     "Natural Language :: Chinese (Simplified)",
     "Programming Language :: Python :: 3.10",
     "Topic :: Multimedia :: Graphics",

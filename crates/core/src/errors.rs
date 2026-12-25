@@ -11,6 +11,12 @@ pub enum SiungoError {
     CsvParse(String),
     /// 选片清单里出现了未识别的状态取值，必须先由人指定归属（Python `StatusMappingRequired`）。
     StatusMappingRequired { unknown: Vec<String> },
+    /// 表头存在但必需列（文件名 / 状态）无法识别，需要人手工指定列映射；
+    /// `headers` 为实际表头列表，`message` 保留原有缺列报错文案。
+    NeedColumnMapping {
+        headers: Vec<String>,
+        message: String,
+    },
     /// 工作目录不合法（Python `WorkRootError`）。
     WorkRoot(String),
     /// 没找到可用的选片清单（Python `ListNotFoundError`）。
@@ -32,6 +38,7 @@ impl SiungoError {
             SiungoError::StatusMappingRequired { unknown } => {
                 format!("选片清单中存在未识别的状态取值：{}", unknown.join("、"))
             }
+            SiungoError::NeedColumnMapping { message, .. } => message.clone(),
             SiungoError::ListNotFound { searched, found } => {
                 if !found.is_empty() {
                     format!(
@@ -52,6 +59,14 @@ impl SiungoError {
     pub fn unknown_statuses(&self) -> Option<&[String]> {
         match self {
             SiungoError::StatusMappingRequired { unknown } => Some(unknown),
+            _ => None,
+        }
+    }
+
+    /// 需要手工列映射时，实际表头列表（仅 `NeedColumnMapping` 有）。
+    pub fn column_headers(&self) -> Option<&[String]> {
+        match self {
+            SiungoError::NeedColumnMapping { headers, .. } => Some(headers),
             _ => None,
         }
     }

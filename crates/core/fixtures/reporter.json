@@ -1,0 +1,443 @@
+{
+  "report_header": [
+    "序号",
+    "文件主干",
+    "分类",
+    "原文件名",
+    "原路径",
+    "目标路径",
+    "结果",
+    "说明"
+  ],
+  "is_report_file": [
+    {
+      "name": "整理报告_20260922_120000.csv",
+      "expected": true
+    },
+    {
+      "name": "整理报告_20260922_120000_2.csv",
+      "expected": true
+    },
+    {
+      "name": "整理报告_20260922_120000.CSV",
+      "expected": true
+    },
+    {
+      "name": "选片清单.csv",
+      "expected": false
+    },
+    {
+      "name": "整理报告_20260922_120000.txt",
+      "expected": false
+    },
+    {
+      "name": "我的整理报告_20260922_120000.csv",
+      "expected": false
+    }
+  ],
+  "cases": [
+    {
+      "id": "plan_without_result",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "ZZ.JPG",
+            "stem": "ZZ",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "executed": false,
+      "cancel_after": null,
+      "expected": {
+        "rows": [
+          [
+            "1",
+            "A1",
+            "精修",
+            "A1.JPG",
+            "<ROOT>/待分类/A1.JPG",
+            "<ROOT>/精修/A1.JPG",
+            "未执行",
+            ""
+          ],
+          [
+            "2",
+            "ZZ",
+            "",
+            "",
+            "",
+            "",
+            "清单有行、未见素材",
+            "清单里有这一行，但扫描范围内没有对应素材"
+          ]
+        ],
+        "summary_lines": [
+          "选片清单：选片清单.csv",
+          "工作目录：<ROOT>",
+          "待搬运：1 个文件",
+          "",
+          "  精修：1 群 / 1 个文件",
+          "",
+          "需要你留意：",
+          "  清单有行、未见素材：1 条"
+        ],
+        "issues_detail_lines": [
+          "清单有行、未见素材｜ZZ｜[第3行] 清单里有这一行，但扫描范围内没有对应素材"
+        ],
+        "report_csv": "﻿序号,文件主干,分类,原文件名,原路径,目标路径,结果,说明\r\n1,A1,精修,A1.JPG,<ROOT>/待分类/A1.JPG,<ROOT>/精修/A1.JPG,未执行,\r\n2,ZZ,,,,,清单有行、未见素材,清单里有这一行，但扫描范围内没有对应素材\r\n"
+      }
+    },
+    {
+      "id": "plan_after_execution",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "executed": true,
+      "cancel_after": null,
+      "expected": {
+        "rows": [
+          [
+            "1",
+            "A1",
+            "精修",
+            "A1.JPG",
+            "<ROOT>/待分类/A1.JPG",
+            "<ROOT>/精修/A1.JPG",
+            "已移动",
+            ""
+          ]
+        ],
+        "summary_lines": [
+          "选片清单：选片清单.csv",
+          "工作目录：<ROOT>",
+          "执行结果：移动 1 个 / 跳过 0 个 / 失败 0 个",
+          "",
+          "  精修：1 群 / 1 个文件"
+        ],
+        "issues_detail_lines": [],
+        "report_csv": "﻿序号,文件主干,分类,原文件名,原路径,目标路径,结果,说明\r\n1,A1,精修,A1.JPG,<ROOT>/待分类/A1.JPG,<ROOT>/精修/A1.JPG,已移动,\r\n"
+      }
+    },
+    {
+      "id": "empty_plan_summary",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "保留/A1.JPG"
+      ],
+      "candidates": [],
+      "placed": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "保留/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "executed": false,
+      "cancel_after": null,
+      "expected": {
+        "rows": [
+          [
+            "1",
+            "A1",
+            "",
+            "A1.JPG",
+            "<ROOT>/保留/A1.JPG",
+            "",
+            "已在目标位置",
+            "已在 保留/，跳过"
+          ]
+        ],
+        "summary_lines": [
+          "选片清单：选片清单.csv",
+          "工作目录：<ROOT>",
+          "待搬运：0 个文件",
+          "  （没有需要搬运的文件）",
+          "",
+          "需要你留意：",
+          "  已在目标位置：1 条"
+        ],
+        "issues_detail_lines": [
+          "已在目标位置｜A1 @ <ROOT>/保留/A1.JPG｜已在 保留/，跳过"
+        ],
+        "report_csv": "﻿序号,文件主干,分类,原文件名,原路径,目标路径,结果,说明\r\n1,A1,,A1.JPG,<ROOT>/保留/A1.JPG,,已在目标位置,已在 保留/，跳过\r\n"
+      }
+    },
+    {
+      "id": "issues_priority_order",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A2.JPG",
+        "保留/A2.JPG",
+        "待分类/CLIP.MP4"
+      ],
+      "candidates": [
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "待分类/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "CLIP",
+          "files": [
+            {
+              "name": "CLIP.MP4",
+              "path": "待分类/CLIP.MP4",
+              "ext": ".mp4",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "保留/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A2.JPG",
+            "stem": "A2",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "CLIP.MP4",
+            "stem": "CLIP",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "executed": false,
+      "cancel_after": null,
+      "expected": {
+        "rows": [
+          [
+            "1",
+            "CLIP",
+            "视频",
+            "CLIP.MP4",
+            "<ROOT>/待分类/CLIP.MP4",
+            "<ROOT>/视频/CLIP.MP4",
+            "未执行",
+            ""
+          ],
+          [
+            "2",
+            "A2",
+            "",
+            "A2.JPG",
+            "<ROOT>/待分类/A2.JPG",
+            "",
+            "目标同名，跳过",
+            "目标已有同名文件，跳过：<ROOT>/保留/A2.JPG"
+          ],
+          [
+            "3",
+            "CLIP",
+            "",
+            "待分类",
+            "<ROOT>/待分类",
+            "",
+            "提示",
+            "该主干是视频，不参与三分类，按视频处理"
+          ],
+          [
+            "4",
+            "A2",
+            "",
+            "A2.JPG",
+            "<ROOT>/保留/A2.JPG",
+            "",
+            "已在目标位置",
+            "已在 保留/，跳过"
+          ]
+        ],
+        "summary_lines": [
+          "选片清单：选片清单.csv",
+          "工作目录：<ROOT>",
+          "待搬运：1 个文件",
+          "",
+          "  视频：1 群 / 1 个文件",
+          "",
+          "需要你留意：",
+          "  目标同名，跳过：1 条",
+          "  提示：1 条",
+          "  已在目标位置：1 条"
+        ],
+        "issues_detail_lines": [
+          "目标同名，跳过｜A2 @ <ROOT>/待分类/A2.JPG｜目标已有同名文件，跳过：<ROOT>/保留/A2.JPG",
+          "提示｜CLIP @ <ROOT>/待分类｜[第3行] 该主干是视频，不参与三分类，按视频处理",
+          "已在目标位置｜A2 @ <ROOT>/保留/A2.JPG｜已在 保留/，跳过"
+        ],
+        "report_csv": "﻿序号,文件主干,分类,原文件名,原路径,目标路径,结果,说明\r\n1,CLIP,视频,CLIP.MP4,<ROOT>/待分类/CLIP.MP4,<ROOT>/视频/CLIP.MP4,未执行,\r\n2,A2,,A2.JPG,<ROOT>/待分类/A2.JPG,,目标同名，跳过,目标已有同名文件，跳过：<ROOT>/保留/A2.JPG\r\n3,CLIP,,待分类,<ROOT>/待分类,,提示,该主干是视频，不参与三分类，按视频处理\r\n4,A2,,A2.JPG,<ROOT>/保留/A2.JPG,,已在目标位置,已在 保留/，跳过\r\n"
+      }
+    }
+  ]
+}

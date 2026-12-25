@@ -1,0 +1,302 @@
+//! 路径工具：配置目录、Windows 长路径。
+//!
+//! 逐模块对齐 Python `paths.py`（PyInstaller 的 `is_frozen` 不属于核心规则，未搬）。
+
+use std::env;
+use std::ffi::OsStr;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+/// 应用名（`%APPDATA%\SiungoPhotoMoving`）。
+pub const APP_NAME: &str = "SiungoPhotoMoving";
+
+/// Windows 上超过这个长度的路径需要 `\\?\` 前缀才稳。
+pub const LONG_PATH_THRESHOLD: usize = 240;
+
+/// 词法归一：去掉 `.`、折叠 `..`（不碰磁盘、不解析符号链接）。
+fn normalize_lexically(path: &Path) -> PathBuf {
+    let mut parts: Vec<Component<'_>> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match parts.last() {
+                Some(Component::Normal(_)) => {
+                    parts.pop();
+                }
+                Some(Component::RootDir) | Some(Component::Prefix(_)) => {}
+                _ => parts.push(component),
+            },
+            other => parts.push(other),
+        }
+    }
+    let mut result = PathBuf::new();
+    for component in parts {
+        result.push(component.as_os_str());
+    }
+    result
+}
+
+/// 绝对路径（等价 Python `os.path.abspath` 的词法部分：不解析符号链接）。
+pub fn absolute(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        normalize_lexically(path)
+    } else {
+        let cwd = env::current_dir().unwrap_or_default();
+        normalize_lexically(&cwd.join(path))
+    }
+}
+
+/// 把路径转成 Windows 长路径形式，规避 MAX_PATH 限制。
+///
+/// 非 Windows 原样返回字符串；Windows 上先取绝对路径，超过阈值时按 UNC / 本地两种前缀加
+/// `\\?\`；已有前缀不重复加。
+pub fn as_long_path(path: impl AsRef<Path>) -> String {
+    let path = path.as_ref();
+    let text = path.display().to_string();
+    if !cfg!(windows) {
+        return text;
+    }
+    let absolute_text = absolute(path).display().to_string().replace('/', "\\");
+    if absolute_text.starts_with("\\\\?\\") {
+        return absolute_text;
+    }
+    if absolute_text.chars().count() < LONG_PATH_THRESHOLD {
+        return absolute_text;
+    }
+    if absolute_text.starts_with("\\\\") {
+        return format!("\\\\?\\UNC\\{}", absolute_text.trim_start_matches('\\'));
+    }
+    format!("\\\\?\\{absolute_text}")
+}
+
+/// `Path::exists` 的长路径版：程序里凡是判断文件在不在，都走这里。
+pub fn path_exists(path: impl AsRef<Path>) -> bool {
+    fs::metadata(as_long_path(path)).is_ok()
+}
+
+/// `Path::is_dir` 的长路径版。
+pub fn path_is_dir(path: impl AsRef<Path>) -> bool {
+    fs::metadata(as_long_path(path))
+        .map(|meta| meta.is_dir())
+        .unwrap_or(false)
+}
+
+/// 确保 `path` 的父目录存在（超长路径同样可用）。
+pub fn ensure_parent_dir(path: impl AsRef<Path>) -> std::io::Result<()> {
+    let path = path.as_ref();
+    let Some(parent) = path.parent() else {
+        return Ok(());
+    };
+    let parent_long = as_long_path(parent);
+    if !path_is_dir(&parent_long) {
+        fs::create_dir_all(&parent_long)?;
+    }
+    Ok(())
+}
+
+/// exe 所在目录（未打包时即当前可执行文件所在目录）。
+pub fn executable_dir() -> PathBuf {
+    match env::current_exe() {
+        Ok(exe) => exe
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from(".")),
+        Err(_) => PathBuf::from("."),
+    }
+}
+
+/// 配置与日志的落点：`%APPDATA%\SiungoPhotoMoving`。
+///
+/// 目录不可写时退回程序目录的隐藏文件夹 `.<APP_NAME>`；两处都建不出来时仍然把路径交出去，
+/// 由调用方容忍写失败——绝不抛异常。
+pub fn app_data_dir_with(appdata: Option<&OsStr>, exe_dir: &Path) -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(base) = appdata {
+        if !base.is_empty() {
+            candidates.push(Path::new(base).join(APP_NAME));
+        }
+    }
+    candidates.push(exe_dir.join(format!(".{APP_NAME}")));
+    for candidate in &candidates {
+        if fs::create_dir_all(candidate).is_ok() {
+            return candidate.clone();
+        }
+    }
+    candidates.last().cloned().unwrap_or_default()
+}
+
+/// 配置与日志的落点（读当前进程环境）。
+pub fn app_data_dir() -> PathBuf {
+    let appdata = env::var_os("APPDATA");
+    app_data_dir_with(appdata.as_deref(), &executable_dir())
+}
+
+/// 日志目录：`<app_data_dir>/logs`（创建失败时不抛，路径照样交出去）。
+pub fn log_dir() -> PathBuf {
+    let path = app_data_dir().join("logs");
+    let _ = fs::create_dir_all(&path);
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn test_temp_dir(tag: &str) -> PathBuf {
+        let pid = std::process::id();
+        let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("siungo_paths_{tag}_{pid}_{n}"));
+        fs::create_dir_all(&dir).expect("创建临时目录");
+        dir
+    }
+
+    fn clean_up(dir: &std::path::Path) {
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// 造一条超过 Windows 传统上限（260）的路径（对应 conftest.py 的 `deep_path`）。
+    fn deep_path(base: &std::path::Path) -> PathBuf {
+        let mut target = base.to_path_buf();
+        while target.display().to_string().len() < 240 {
+            target = target.join("d".repeat(30));
+        }
+        target
+    }
+
+    /// 对应 tests/test_paths.py::test_short_path_comes_back_absolute_without_prefix
+    #[test]
+    fn test_short_path_comes_back_absolute_without_prefix() {
+        let root = test_temp_dir("short");
+        let target = root.join("photo.jpg");
+
+        let result = as_long_path(&target);
+
+        assert_eq!(PathBuf::from(&result), absolute(&target));
+        assert!(!result.starts_with("\\\\?\\"));
+        clean_up(&root);
+    }
+
+    /// 对应 tests/test_paths.py::test_long_path_gets_the_prefix
+    #[test]
+    fn test_long_path_gets_the_prefix() {
+        let root = test_temp_dir("long");
+        let target = deep_path(&root).join("photo.jpg");
+        assert!(target.display().to_string().len() >= 240);
+
+        let result = as_long_path(&target);
+
+        assert!(result.ends_with("photo.jpg"));
+        if cfg!(windows) {
+            assert!(result.starts_with("\\\\?\\"));
+            assert!(result.len() > target.display().to_string().len());
+        }
+        clean_up(&root);
+    }
+
+    /// 对应 tests/test_paths.py::test_unc_path_uses_the_unc_form
+    #[test]
+    fn test_unc_path_uses_the_unc_form() {
+        let mut long_unc = "\\\\server\\share\\".to_string();
+        for _ in 0..8 {
+            long_unc.push_str(&"d".repeat(40));
+            long_unc.push('\\');
+        }
+        long_unc.push_str("photo.jpg");
+        assert!(long_unc.len() >= 240);
+
+        let result = as_long_path(&long_unc);
+
+        if cfg!(windows) {
+            assert!(result.starts_with("\\\\?\\UNC\\server\\share\\"));
+        }
+    }
+
+    /// 对应 tests/test_paths.py::test_prefix_is_never_added_twice
+    #[test]
+    fn test_prefix_is_never_added_twice() {
+        let root = test_temp_dir("twice");
+        let once = as_long_path(deep_path(&root));
+
+        assert_eq!(as_long_path(&once), once);
+        clean_up(&root);
+    }
+
+    /// 对应 tests/test_paths.py::test_path_exists_sees_files_behind_a_long_path
+    #[test]
+    fn test_path_exists_sees_files_behind_a_long_path() {
+        let root = test_temp_dir("exists");
+        let target = deep_path(&root).join("photo.jpg");
+
+        assert!(!path_exists(&target));
+        ensure_parent_dir(&target).expect("建父目录");
+        assert!(path_is_dir(target.parent().unwrap()));
+
+        fs::write(&target, b"x").expect("写文件");
+        assert!(path_exists(&target));
+        clean_up(&root);
+    }
+
+    /// 对应 tests/test_paths.py::test_ensure_parent_dir_is_idempotent
+    #[test]
+    fn test_ensure_parent_dir_is_idempotent() {
+        let root = test_temp_dir("idempotent");
+        let target = deep_path(&root).join("photo.jpg");
+
+        ensure_parent_dir(&target).expect("建父目录");
+        ensure_parent_dir(&target).expect("再建父目录");
+        assert!(path_is_dir(target.parent().unwrap()));
+        clean_up(&root);
+    }
+
+    /// 对应 tests/test_paths.py::test_app_data_dir_uses_appdata_when_writable
+    #[test]
+    fn test_app_data_dir_uses_appdata_when_writable() {
+        let root = test_temp_dir("appdata");
+        let appdata = root.join("appdata");
+        let exe_dir = root.join("exe");
+        fs::create_dir_all(&exe_dir).expect("建 exe 目录");
+
+        let result = app_data_dir_with(Some(appdata.as_os_str()), &exe_dir);
+
+        assert_eq!(result, appdata.join(APP_NAME));
+        assert!(path_is_dir(&result));
+        clean_up(&root);
+    }
+
+    /// 对应 tests/test_paths.py::test_app_data_dir_falls_back_beside_the_exe
+    #[test]
+    fn test_app_data_dir_falls_back_beside_the_exe() {
+        let root = test_temp_dir("fallback");
+        let blocker = root.join("not-a-dir");
+        fs::write(&blocker, "我是文件，不是目录").expect("写阻塞文件");
+        let beside_exe = root.join("程序目录");
+        fs::create_dir_all(&beside_exe).expect("建 exe 目录");
+
+        let result = app_data_dir_with(Some(blocker.as_os_str()), &beside_exe);
+
+        assert_eq!(result, beside_exe.join(format!(".{APP_NAME}")));
+        assert!(path_is_dir(&result));
+        clean_up(&root);
+    }
+
+    /// 对应 tests/test_paths.py::test_app_data_dir_never_raises_when_nothing_is_writable
+    #[test]
+    fn test_app_data_dir_never_raises_when_nothing_is_writable() {
+        let root = test_temp_dir("nowhere");
+        let blocker = root.join("not-a-dir");
+        fs::write(&blocker, "我是文件，不是目录").expect("写阻塞文件");
+
+        let result = app_data_dir_with(Some(blocker.as_os_str()), &blocker);
+
+        assert_eq!(
+            result.file_name().unwrap().to_string_lossy(),
+            format!(".{APP_NAME}")
+        );
+        clean_up(&root);
+    }
+}

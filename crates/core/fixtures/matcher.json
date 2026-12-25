@@ -1,0 +1,957 @@
+{
+  "shot_time_cases": [
+    {
+      "input": "2026-09-21 15:54:00",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": "2026/09/21 15:54:00",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": "2026.09.21 15:54:00",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": "2026-09-21T15:54:00",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": "2026-09-21 15:54",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": "2026/09/21 15:54",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": "20260921_155400",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": "20260921155400",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": " 2026-09-21 15:54:00 ",
+      "local": "2026-09-21 15:54:00"
+    },
+    {
+      "input": "2026-9-1 5:4:3",
+      "local": "2026-09-01 05:04:03"
+    },
+    {
+      "input": "",
+      "local": null
+    },
+    {
+      "input": "不是时间",
+      "local": null
+    },
+    {
+      "input": "21/09/2026 15:54",
+      "local": null
+    },
+    {
+      "input": "2026-02-30 10:00:00",
+      "local": null
+    },
+    {
+      "input": "2026-13-01 10:00:00",
+      "local": null
+    },
+    {
+      "input": "2026-09-21 24:00:00",
+      "local": null
+    },
+    {
+      "input": "2026-09-21 15:54:60",
+      "local": null
+    },
+    {
+      "input": "2026-09-21 15:54:00 extra",
+      "local": null
+    },
+    {
+      "input": "2026-09-21",
+      "local": null
+    },
+    {
+      "input": "0000-01-01 00:00:00",
+      "local": null
+    }
+  ],
+  "cases": [
+    {
+      "id": "stem_priority",
+      "candidates": [
+        {
+          "stem": "SIU0001",
+          "files": [
+            {
+              "name": "SIU0001.JPG",
+              "path": "待分类/SIU0001.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.4,
+              "size": 4
+            },
+            {
+              "name": "SIU0001.ARW",
+              "path": "待分类/SIU0001.ARW",
+              "ext": ".arw",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.4,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "siu0001.jpg",
+          "stem": "SIU0001",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {
+          "SIU0001": 2
+        },
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {
+          "SIU0001": 2
+        },
+        "unmatched": [],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "time_fallback_single",
+      "candidates": [
+        {
+          "stem": "RENAMED",
+          "files": [
+            {
+              "name": "RENAMED.JPG",
+              "path": "待分类/RENAMED.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.4,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "SIU9999.JPG",
+          "stem": "SIU9999",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {
+          "RENAMED": 2
+        },
+        "matched": {
+          "RENAMED": 2
+        },
+        "unmatched": [],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "time_fallback_ambiguity",
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.4,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "待分类/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.8,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "X.JPG",
+          "stem": "X",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [],
+        "ambiguous": [
+          {
+            "line_no": 2,
+            "stems": [
+              "A1",
+              "A2"
+            ]
+          }
+        ],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "two_rows_same_time",
+      "candidates": [
+        {
+          "stem": "ONLY",
+          "files": [
+            {
+              "name": "ONLY.JPG",
+              "path": "待分类/ONLY.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "X1.JPG",
+          "stem": "X1",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        },
+        {
+          "line_no": 3,
+          "raw_name": "X2.JPG",
+          "stem": "X2",
+          "status_raw": "精修",
+          "category": "精修",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [],
+        "ambiguous": [
+          {
+            "line_no": 2,
+            "stems": [
+              "ONLY"
+            ]
+          },
+          {
+            "line_no": 3,
+            "stems": [
+              "ONLY"
+            ]
+          }
+        ],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "fallback_off",
+      "candidates": [
+        {
+          "stem": "RENAMED",
+          "files": [
+            {
+              "name": "RENAMED.JPG",
+              "path": "待分类/RENAMED.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "SIU9999.JPG",
+          "stem": "SIU9999",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": false,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [
+          2
+        ],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "video_excluded",
+      "candidates": [
+        {
+          "stem": "CLIP",
+          "files": [
+            {
+              "name": "CLIP.MP4",
+              "path": "待分类/CLIP.MP4",
+              "ext": ".mp4",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "X.JPG",
+          "stem": "X",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [
+          2
+        ],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "unreadable_time_flagged",
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "X.JPG",
+          "stem": "X",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "21/09/2026 15:54",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [
+          2
+        ],
+        "ambiguous": [],
+        "unreadable_time_stems": [
+          "X"
+        ]
+      }
+    },
+    {
+      "id": "parsed_time_not_flagged",
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "X.JPG",
+          "stem": "X",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {
+          "A1": 2
+        },
+        "matched": {
+          "A1": 2
+        },
+        "unmatched": [],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "empty_time_not_flagged",
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "X.JPG",
+          "stem": "X",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [
+          2
+        ],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "duplicate_stem_keeps_first",
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "A1.JPG",
+          "stem": "A1",
+          "status_raw": "精修",
+          "category": "精修",
+          "shot_time": "",
+          "remark": ""
+        },
+        {
+          "line_no": 3,
+          "raw_name": "a1.jpg",
+          "stem": "A1",
+          "status_raw": "不保留",
+          "category": "不保留",
+          "shot_time": "",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {
+          "A1": 2
+        },
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {
+          "A1": 2
+        },
+        "unmatched": [],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "suffix_stem_match",
+      "candidates": [
+        {
+          "stem": "SIU0001",
+          "files": [
+            {
+              "name": "SIU0001.JPG",
+              "path": "待分类/SIU0001.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            },
+            {
+              "name": "SIU0001.ARW",
+              "path": "待分类/SIU0001.ARW",
+              "ext": ".arw",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "siu0001_烧鹅濑酱.jpg",
+          "stem": "SIU0001_烧鹅濑酱",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {
+          "SIU0001": 2
+        },
+        "by_time": {},
+        "matched": {
+          "SIU0001": 2
+        },
+        "unmatched": [],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "suffix_without_fallback",
+      "candidates": [
+        {
+          "stem": "SIU0001",
+          "files": [
+            {
+              "name": "SIU0001.JPG",
+              "path": "待分类/SIU0001.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "siu0001_后缀.jpg",
+          "stem": "SIU0001_后缀",
+          "status_raw": "精修",
+          "category": "精修",
+          "shot_time": "",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": false,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {
+          "SIU0001": 2
+        },
+        "by_time": {},
+        "matched": {
+          "SIU0001": 2
+        },
+        "unmatched": [],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "suffix_yields_to_exact",
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "A1.JPG",
+          "stem": "A1",
+          "status_raw": "精修",
+          "category": "精修",
+          "shot_time": "",
+          "remark": ""
+        },
+        {
+          "line_no": 3,
+          "raw_name": "A1_后缀.JPG",
+          "stem": "A1_后缀",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {
+          "A1": 2
+        },
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {
+          "A1": 2
+        },
+        "unmatched": [
+          3
+        ],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "suffix_requires_unique_prefix",
+      "candidates": [
+        {
+          "stem": "A",
+          "files": [
+            {
+              "name": "A.JPG",
+              "path": "待分类/A.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "A_B",
+          "files": [
+            {
+              "name": "A_B.JPG",
+              "path": "待分类/A_B.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "A_B_C.JPG",
+          "stem": "A_B_C",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [
+          2
+        ],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "suffix_two_rows_one_base",
+      "candidates": [
+        {
+          "stem": "A",
+          "files": [
+            {
+              "name": "A.JPG",
+              "path": "待分类/A.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "A_甲.JPG",
+          "stem": "A_甲",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        },
+        {
+          "line_no": 3,
+          "raw_name": "A_乙.JPG",
+          "stem": "A_乙",
+          "status_raw": "精修",
+          "category": "精修",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [],
+        "ambiguous": [
+          {
+            "line_no": 2,
+            "stems": [
+              "A"
+            ]
+          },
+          {
+            "line_no": 3,
+            "stems": [
+              "A"
+            ]
+          }
+        ],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "suffix_two_rows_fallback_off",
+      "candidates": [
+        {
+          "stem": "A",
+          "files": [
+            {
+              "name": "A.JPG",
+              "path": "待分类/A.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "A_甲.JPG",
+          "stem": "A_甲",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        },
+        {
+          "line_no": 3,
+          "raw_name": "A_乙.JPG",
+          "stem": "A_乙",
+          "status_raw": "精修",
+          "category": "精修",
+          "shot_time": "2023-11-15 06:13:20",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": false,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {},
+        "by_time": {},
+        "matched": {},
+        "unmatched": [
+          2,
+          3
+        ],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    },
+    {
+      "id": "suffix_multi_underscore",
+      "candidates": [
+        {
+          "stem": "A_B",
+          "files": [
+            {
+              "name": "A_B.JPG",
+              "path": "待分类/A_B.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "rows": [
+        {
+          "line_no": 2,
+          "raw_name": "A_B_C_D.JPG",
+          "stem": "A_B_C_D",
+          "status_raw": "保留",
+          "category": "保留",
+          "shot_time": "",
+          "remark": ""
+        }
+      ],
+      "fallback_by_time": true,
+      "expected": {
+        "by_stem": {},
+        "by_stem_suffix": {
+          "A_B": 2
+        },
+        "by_time": {},
+        "matched": {
+          "A_B": 2
+        },
+        "unmatched": [],
+        "ambiguous": [],
+        "unreadable_time_stems": []
+      }
+    }
+  ]
+}

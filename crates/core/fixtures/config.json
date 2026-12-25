@@ -1,0 +1,236 @@
+{
+  "defaults": {
+    "last_work_dir": "",
+    "extract_videos": true,
+    "fallback_by_time": true,
+    "write_report": false,
+    "appearance": "light",
+    "output_dir_names": {
+      "精修": "精修",
+      "保留": "保留",
+      "不保留": "不保留",
+      "视频": "视频"
+    },
+    "window_geometry": ""
+  },
+  "load_cases": [
+    {
+      "id": "missing_file",
+      "raw": null,
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "roundtrip",
+      "raw": "{\"last_work_dir\": \"W:/某次拍摄\", \"appearance\": \"dark\", \"write_report\": true, \"window_geometry\": \"1040x780+10+10\"}",
+      "expected": {
+        "last_work_dir": "W:/某次拍摄",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": true,
+        "appearance": "dark",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": "1040x780+10+10"
+      }
+    },
+    {
+      "id": "broken_json",
+      "raw": "{这不是 JSON",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "non_object_json",
+      "raw": "[\"不该是这样\"]",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "unknown_keys_ignored",
+      "raw": "{\"appearance\": \"dark\", \"上个版本留下的键\": 1}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "dark",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "output_dir_names_merge",
+      "raw": "{\"output_dir_names\": {\"精修\": \"01_精修\", \"保留\": \"\"}}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "01_精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "unknown_category_ignored",
+      "raw": "{\"output_dir_names\": {\"上个版本的分类\": \"X\", \"精修\": \"01_精修\"}}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "01_精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "broken_output_dir_names",
+      "raw": "{\"output_dir_names\": \"坏了\"}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "empty_object",
+      "raw": "{}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "non_string_name_ignored",
+      "raw": "{\"output_dir_names\": {\"精修\": 5, \"保留\": \"Keep\"}}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "Keep",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    }
+  ],
+  "save_cases": [
+    {
+      "id": "default_save",
+      "config": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      },
+      "expected_text": "{\n  \"last_work_dir\": \"\",\n  \"extract_videos\": true,\n  \"fallback_by_time\": true,\n  \"write_report\": false,\n  \"appearance\": \"light\",\n  \"output_dir_names\": {\n    \"精修\": \"精修\",\n    \"保留\": \"保留\",\n    \"不保留\": \"不保留\",\n    \"视频\": \"视频\"\n  },\n  \"window_geometry\": \"\"\n}"
+    },
+    {
+      "id": "custom_save",
+      "config": {
+        "last_work_dir": "W:/某次拍摄",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "01_精修",
+          "保留": "Keep",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      },
+      "expected_text": "{\n  \"last_work_dir\": \"W:/某次拍摄\",\n  \"extract_videos\": true,\n  \"fallback_by_time\": true,\n  \"write_report\": false,\n  \"appearance\": \"light\",\n  \"output_dir_names\": {\n    \"精修\": \"01_精修\",\n    \"保留\": \"Keep\",\n    \"不保留\": \"不保留\",\n    \"视频\": \"视频\"\n  },\n  \"window_geometry\": \"\"\n}"
+    }
+  ]
+}

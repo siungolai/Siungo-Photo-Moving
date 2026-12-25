@@ -1,0 +1,2303 @@
+{
+  "cases": [
+    {
+      "id": "three_categories_split",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "待分类/A1.ARW",
+        "待分类/A2.JPG",
+        "待分类/A3.JPG",
+        "待分类/A4.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            },
+            {
+              "name": "A1.ARW",
+              "path": "待分类/A1.ARW",
+              "ext": ".arw",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "待分类/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "A3",
+          "files": [
+            {
+              "name": "A3.JPG",
+              "path": "待分类/A3.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "A4",
+          "files": [
+            {
+              "name": "A4.JPG",
+              "path": "待分类/A4.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "A2.JPG",
+            "stem": "A2",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "待分类/A1.ARW",
+            "target": "精修/A1.ARW",
+            "size": 4
+          },
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "待分类/A1.JPG",
+            "target": "精修/A1.JPG",
+            "size": 4
+          },
+          {
+            "stem": "A2",
+            "category": "保留",
+            "source": "待分类/A2.JPG",
+            "target": "保留/A2.JPG",
+            "size": 4
+          },
+          {
+            "stem": "A3",
+            "category": "不保留",
+            "source": "待分类/A3.JPG",
+            "target": "不保留/A3.JPG",
+            "size": 4
+          },
+          {
+            "stem": "A4",
+            "category": "不保留",
+            "source": "待分类/A4.JPG",
+            "target": "不保留/A4.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 5,
+        "total_bytes": 20,
+        "counts_by_category": [
+          {
+            "category": "精修",
+            "stems": 1,
+            "files": 2
+          },
+          {
+            "category": "保留",
+            "stems": 1,
+            "files": 1
+          },
+          {
+            "category": "不保留",
+            "stems": 2,
+            "files": 2
+          }
+        ],
+        "covered_stems": [
+          "A1",
+          "A2",
+          "A3",
+          "A4"
+        ]
+      }
+    },
+    {
+      "id": "targets_flat_under_root",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "待分类/A1.JPG",
+            "target": "精修/A1.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 1,
+        "total_bytes": 4,
+        "counts_by_category": [
+          {
+            "category": "精修",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "unlisted_media_reject",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "待分类/B9.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "B9",
+          "files": [
+            {
+              "name": "B9.JPG",
+              "path": "待分类/B9.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "待分类/A1.JPG",
+            "target": "精修/A1.JPG",
+            "size": 4
+          },
+          {
+            "stem": "B9",
+            "category": "不保留",
+            "source": "待分类/B9.JPG",
+            "target": "不保留/B9.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 2,
+        "total_bytes": 8,
+        "counts_by_category": [
+          {
+            "category": "精修",
+            "stems": 1,
+            "files": 1
+          },
+          {
+            "category": "不保留",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1",
+          "B9"
+        ]
+      }
+    },
+    {
+      "id": "non_media_untouched",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "README.md",
+        "使用说明.txt",
+        "config.json",
+        "待分类/A1.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "保留",
+            "source": "待分类/A1.JPG",
+            "target": "保留/A1.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 1,
+        "total_bytes": 4,
+        "counts_by_category": [
+          {
+            "category": "保留",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "sidecar_follows_group",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "A1.xmp"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            },
+            {
+              "name": "A1.xmp",
+              "path": "A1.xmp",
+              "ext": ".xmp",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "待分类/A1.JPG",
+            "target": "精修/A1.JPG",
+            "size": 4
+          },
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "A1.xmp",
+            "target": "精修/A1.xmp",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 2,
+        "total_bytes": 8,
+        "counts_by_category": [
+          {
+            "category": "精修",
+            "stems": 1,
+            "files": 2
+          }
+        ],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "video_extraction_on",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "待分类/CLIP.MP4"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "CLIP",
+          "files": [
+            {
+              "name": "CLIP.MP4",
+              "path": "待分类/CLIP.MP4",
+              "ext": ".mp4",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "保留",
+            "source": "待分类/A1.JPG",
+            "target": "保留/A1.JPG",
+            "size": 4
+          },
+          {
+            "stem": "CLIP",
+            "category": "视频",
+            "source": "待分类/CLIP.MP4",
+            "target": "视频/CLIP.MP4",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 2,
+        "total_bytes": 8,
+        "counts_by_category": [
+          {
+            "category": "保留",
+            "stems": 1,
+            "files": 1
+          },
+          {
+            "category": "视频",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1",
+          "CLIP"
+        ]
+      }
+    },
+    {
+      "id": "video_extraction_off",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "待分类/CLIP.MP4"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "CLIP",
+          "files": [
+            {
+              "name": "CLIP.MP4",
+              "path": "待分类/CLIP.MP4",
+              "ext": ".mp4",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": false,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "保留",
+            "source": "待分类/A1.JPG",
+            "target": "保留/A1.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [
+          {
+            "stem": "CLIP",
+            "outcome": "留在原地",
+            "path": "待分类",
+            "detail": "未勾选提取视频，留在原地",
+            "line_no": null
+          }
+        ],
+        "total_files": 1,
+        "total_bytes": 4,
+        "counts_by_category": [
+          {
+            "category": "保留",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1",
+          "CLIP"
+        ]
+      }
+    },
+    {
+      "id": "video_row_not_classified",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/CLIP.MP4"
+      ],
+      "candidates": [
+        {
+          "stem": "CLIP",
+          "files": [
+            {
+              "name": "CLIP.MP4",
+              "path": "待分类/CLIP.MP4",
+              "ext": ".mp4",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "CLIP.MP4",
+            "stem": "CLIP",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "CLIP",
+            "category": "视频",
+            "source": "待分类/CLIP.MP4",
+            "target": "视频/CLIP.MP4",
+            "size": 4
+          }
+        ],
+        "issues": [
+          {
+            "stem": "CLIP",
+            "outcome": "提示",
+            "path": "待分类",
+            "detail": "该主干是视频，不参与三分类，按视频处理",
+            "line_no": 2
+          }
+        ],
+        "total_files": 1,
+        "total_bytes": 4,
+        "counts_by_category": [
+          {
+            "category": "视频",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "CLIP"
+        ]
+      }
+    },
+    {
+      "id": "target_conflict_skipped",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "保留/A1.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "保留/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [],
+        "issues": [
+          {
+            "stem": "A1",
+            "outcome": "目标同名，跳过",
+            "path": "待分类/A1.JPG",
+            "detail": "目标已有同名文件，跳过：<ROOT>/保留/A1.JPG",
+            "line_no": null
+          },
+          {
+            "stem": "A1",
+            "outcome": "已在目标位置",
+            "path": "保留/A1.JPG",
+            "detail": "已在 保留/，跳过",
+            "line_no": null
+          }
+        ],
+        "total_files": 0,
+        "total_bytes": 0,
+        "counts_by_category": [],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "rerun_idempotent",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "精修/A1.JPG",
+        "精修/A1.ARW"
+      ],
+      "candidates": [],
+      "placed": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "精修/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            },
+            {
+              "name": "A1.ARW",
+              "path": "精修/A1.ARW",
+              "ext": ".arw",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [],
+        "issues": [
+          {
+            "stem": "A1",
+            "outcome": "已在目标位置",
+            "path": "精修/A1.JPG",
+            "detail": "已在 精修/，跳过",
+            "line_no": null
+          },
+          {
+            "stem": "A1",
+            "outcome": "已在目标位置",
+            "path": "精修/A1.ARW",
+            "detail": "已在 精修/，跳过",
+            "line_no": null
+          }
+        ],
+        "total_files": 0,
+        "total_bytes": 0,
+        "counts_by_category": [],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "file_in_wrong_folder_corrected",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "保留/A1.JPG"
+      ],
+      "candidates": [],
+      "placed": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "保留/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "保留/A1.JPG",
+            "target": "精修/A1.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 1,
+        "total_bytes": 4,
+        "counts_by_category": [
+          {
+            "category": "精修",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "ambiguous_stay_put",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "待分类/A2.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.4,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "待分类/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.8,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "X.JPG",
+            "stem": "X",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "2023-11-15 06:13:20",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [],
+        "issues": [
+          {
+            "stem": "A1",
+            "outcome": "歧义，需人工确认",
+            "path": "待分类",
+            "detail": "被清单第 2 行的拍摄时间命中，但结果不唯一，保持原状待人工确认",
+            "line_no": null
+          },
+          {
+            "stem": "A2",
+            "outcome": "歧义，需人工确认",
+            "path": "待分类",
+            "detail": "被清单第 2 行的拍摄时间命中，但结果不唯一，保持原状待人工确认",
+            "line_no": null
+          },
+          {
+            "stem": "X",
+            "outcome": "歧义，需人工确认",
+            "path": null,
+            "detail": "拍摄时间命中多个素材，保持原状：A1、A2",
+            "line_no": 2
+          }
+        ],
+        "total_files": 0,
+        "total_bytes": 0,
+        "counts_by_category": [],
+        "covered_stems": [
+          "A1",
+          "A2",
+          "X"
+        ]
+      }
+    },
+    {
+      "id": "unmatched_row_reported",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A2.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "待分类/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A2",
+            "category": "不保留",
+            "source": "待分类/A2.JPG",
+            "target": "不保留/A2.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [
+          {
+            "stem": "A1",
+            "outcome": "清单有行、未见素材",
+            "path": null,
+            "detail": "清单里有这一行，但扫描范围内没有对应素材",
+            "line_no": 2
+          }
+        ],
+        "total_files": 1,
+        "total_bytes": 4,
+        "counts_by_category": [
+          {
+            "category": "不保留",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1",
+          "A2"
+        ]
+      }
+    },
+    {
+      "id": "plan_bytes_and_counts",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 10
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "保留",
+            "source": "待分类/A1.JPG",
+            "target": "保留/A1.JPG",
+            "size": 10
+          }
+        ],
+        "issues": [],
+        "total_files": 1,
+        "total_bytes": 10,
+        "counts_by_category": [
+          {
+            "category": "保留",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "unreadable_shot_time_hint",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A2.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "待分类/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "21/09/2026 15:54",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A2",
+            "category": "不保留",
+            "source": "待分类/A2.JPG",
+            "target": "不保留/A2.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [
+          {
+            "stem": "A1",
+            "outcome": "拍摄时间无法识别",
+            "path": null,
+            "detail": "拍摄时间「21/09/2026 15:54」无法识别，时间兜底用不上，且扫描范围内没有对应素材",
+            "line_no": 2
+          }
+        ],
+        "total_files": 1,
+        "total_bytes": 4,
+        "counts_by_category": [
+          {
+            "category": "不保留",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1",
+          "A2"
+        ]
+      }
+    },
+    {
+      "id": "placed_row_unreadable_time",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "保留/A1.JPG"
+      ],
+      "candidates": [],
+      "placed": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "保留/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "21/09/2026 15:54",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [],
+        "issues": [
+          {
+            "stem": "A1",
+            "outcome": "已在目标位置",
+            "path": "保留/A1.JPG",
+            "detail": "已在 保留/，跳过",
+            "line_no": null
+          }
+        ],
+        "total_files": 0,
+        "total_bytes": 0,
+        "counts_by_category": [],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "split_group_reunited",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.ARW",
+        "精修/A1.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.ARW",
+              "path": "待分类/A1.ARW",
+              "ext": ".arw",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "精修/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "保留",
+            "source": "待分类/A1.ARW",
+            "target": "保留/A1.ARW",
+            "size": 4
+          },
+          {
+            "stem": "A1",
+            "category": "保留",
+            "source": "精修/A1.JPG",
+            "target": "保留/A1.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 2,
+        "total_bytes": 8,
+        "counts_by_category": [
+          {
+            "category": "保留",
+            "stems": 1,
+            "files": 2
+          }
+        ],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "stray_half_corrected",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "不保留/A1.ARW"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.ARW",
+              "path": "不保留/A1.ARW",
+              "ext": ".arw",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "不保留/A1.ARW",
+            "target": "精修/A1.ARW",
+            "size": 4
+          },
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "待分类/A1.JPG",
+            "target": "精修/A1.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 2,
+        "total_bytes": 8,
+        "counts_by_category": [
+          {
+            "category": "精修",
+            "stems": 1,
+            "files": 2
+          }
+        ],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "group_whole_in_right_folder",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "精修/A1.JPG",
+        "精修/A1.ARW"
+      ],
+      "candidates": [],
+      "placed": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "精修/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            },
+            {
+              "name": "A1.ARW",
+              "path": "精修/A1.ARW",
+              "ext": ".arw",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [],
+        "issues": [
+          {
+            "stem": "A1",
+            "outcome": "已在目标位置",
+            "path": "精修/A1.JPG",
+            "detail": "已在 精修/，跳过",
+            "line_no": null
+          },
+          {
+            "stem": "A1",
+            "outcome": "已在目标位置",
+            "path": "精修/A1.ARW",
+            "detail": "已在 精修/，跳过",
+            "line_no": null
+          }
+        ],
+        "total_files": 0,
+        "total_bytes": 0,
+        "counts_by_category": [],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    },
+    {
+      "id": "second_run_video_not_dragged",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "视频/CLIP.MP4"
+      ],
+      "candidates": [],
+      "placed": [
+        {
+          "stem": "CLIP",
+          "files": [
+            {
+              "name": "CLIP.MP4",
+              "path": "视频/CLIP.MP4",
+              "ext": ".mp4",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "CLIP.MP4",
+            "stem": "CLIP",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [],
+        "issues": [
+          {
+            "stem": "CLIP",
+            "outcome": "已在目标位置",
+            "path": "视频/CLIP.MP4",
+            "detail": "已在 视频/，跳过",
+            "line_no": null
+          }
+        ],
+        "total_files": 0,
+        "total_bytes": 0,
+        "counts_by_category": [],
+        "covered_stems": [
+          "CLIP"
+        ]
+      }
+    },
+    {
+      "id": "video_off_split_video_alone",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/CLIP.MP4"
+      ],
+      "candidates": [
+        {
+          "stem": "CLIP",
+          "files": [
+            {
+              "name": "CLIP.MP4",
+              "path": "待分类/CLIP.MP4",
+              "ext": ".mp4",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "CLIP.MP4",
+            "stem": "CLIP",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": false,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [],
+        "issues": [
+          {
+            "stem": "CLIP",
+            "outcome": "提示",
+            "path": "待分类",
+            "detail": "该主干是视频，不参与三分类，按视频处理",
+            "line_no": 2
+          },
+          {
+            "stem": "CLIP",
+            "outcome": "留在原地",
+            "path": "待分类",
+            "detail": "未勾选提取视频，留在原地",
+            "line_no": 2
+          }
+        ],
+        "total_files": 0,
+        "total_bytes": 0,
+        "counts_by_category": [],
+        "covered_stems": [
+          "CLIP"
+        ]
+      }
+    },
+    {
+      "id": "every_candidate_covered",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A1.JPG",
+        "待分类/A2.JPG",
+        "待分类/A3.DNG",
+        "待分类/CLIP.MP4",
+        "待分类/MIX.MOV",
+        "待分类/MIX.JPG",
+        "保留/A2.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "待分类/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "A3",
+          "files": [
+            {
+              "name": "A3.DNG",
+              "path": "待分类/A3.DNG",
+              "ext": ".dng",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "CLIP",
+          "files": [
+            {
+              "name": "CLIP.MP4",
+              "path": "待分类/CLIP.MP4",
+              "ext": ".mp4",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        },
+        {
+          "stem": "MIX",
+          "files": [
+            {
+              "name": "MIX.MOV",
+              "path": "待分类/MIX.MOV",
+              "ext": ".mov",
+              "is_video": true,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            },
+            {
+              "name": "MIX.JPG",
+              "path": "待分类/MIX.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [
+        {
+          "stem": "A2",
+          "files": [
+            {
+              "name": "A2.JPG",
+              "path": "保留/A2.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "A2.JPG",
+            "stem": "A2",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 4,
+            "raw_name": "CLIP.MP4",
+            "stem": "CLIP",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "待分类/A1.JPG",
+            "target": "精修/A1.JPG",
+            "size": 4
+          },
+          {
+            "stem": "A3",
+            "category": "不保留",
+            "source": "待分类/A3.DNG",
+            "target": "不保留/A3.DNG",
+            "size": 4
+          },
+          {
+            "stem": "MIX",
+            "category": "不保留",
+            "source": "待分类/MIX.JPG",
+            "target": "不保留/MIX.JPG",
+            "size": 4
+          },
+          {
+            "stem": "MIX",
+            "category": "不保留",
+            "source": "待分类/MIX.MOV",
+            "target": "不保留/MIX.MOV",
+            "size": 4
+          },
+          {
+            "stem": "CLIP",
+            "category": "视频",
+            "source": "待分类/CLIP.MP4",
+            "target": "视频/CLIP.MP4",
+            "size": 4
+          }
+        ],
+        "issues": [
+          {
+            "stem": "A2",
+            "outcome": "目标同名，跳过",
+            "path": "待分类/A2.JPG",
+            "detail": "目标已有同名文件，跳过：<ROOT>/保留/A2.JPG",
+            "line_no": null
+          },
+          {
+            "stem": "CLIP",
+            "outcome": "提示",
+            "path": "待分类",
+            "detail": "该主干是视频，不参与三分类，按视频处理",
+            "line_no": 4
+          },
+          {
+            "stem": "A2",
+            "outcome": "已在目标位置",
+            "path": "保留/A2.JPG",
+            "detail": "已在 保留/，跳过",
+            "line_no": null
+          }
+        ],
+        "total_files": 5,
+        "total_bytes": 20,
+        "counts_by_category": [
+          {
+            "category": "精修",
+            "stems": 1,
+            "files": 1
+          },
+          {
+            "category": "不保留",
+            "stems": 2,
+            "files": 3
+          },
+          {
+            "category": "视频",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1",
+          "A2",
+          "A3",
+          "CLIP",
+          "MIX"
+        ]
+      }
+    },
+    {
+      "id": "unresolved_status_refused",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": null
+      },
+      "files": [
+        "待分类/A3.DNG"
+      ],
+      "candidates": [
+        {
+          "stem": "A3",
+          "files": [
+            {
+              "name": "A3.DNG",
+              "path": "待分类/A3.DNG",
+              "ext": ".dng",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A3.DNG",
+            "stem": "A3",
+            "status_raw": "待定",
+            "category": null,
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": "这些状态取值还没有归属，不能生成搬运计划：待定",
+      "expected": null
+    },
+    {
+      "id": "renamed_output_folder",
+      "layout": {
+        "root_name": "某次拍摄",
+        "output_names": {
+          "精修": "Retouch"
+        }
+      },
+      "files": [
+        "待分类/A1.JPG"
+      ],
+      "candidates": [
+        {
+          "stem": "A1",
+          "files": [
+            {
+              "name": "A1.JPG",
+              "path": "待分类/A1.JPG",
+              "ext": ".jpg",
+              "is_video": false,
+              "mtime_local": "2023-11-15 06:13:20",
+              "mtime_frac": 0.0,
+              "size": 4
+            }
+          ]
+        }
+      ],
+      "placed": [],
+      "csv_candidates": [
+        "选片清单.csv"
+      ],
+      "parsed": {
+        "path": "选片清单.csv",
+        "encoding": "utf-8",
+        "delimiter": ",",
+        "column_map": {},
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ]
+      },
+      "extract_videos": true,
+      "fallback_by_time": true,
+      "expected_error": null,
+      "expected": {
+        "work_root": "<ROOT>",
+        "list_path": "<ROOT>/选片清单.csv",
+        "actions": [
+          {
+            "stem": "A1",
+            "category": "精修",
+            "source": "待分类/A1.JPG",
+            "target": "Retouch/A1.JPG",
+            "size": 4
+          }
+        ],
+        "issues": [],
+        "total_files": 1,
+        "total_bytes": 4,
+        "counts_by_category": [
+          {
+            "category": "精修",
+            "stems": 1,
+            "files": 1
+          }
+        ],
+        "covered_stems": [
+          "A1"
+        ]
+      }
+    }
+  ]
+}

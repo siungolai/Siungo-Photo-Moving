@@ -1,0 +1,889 @@
+{
+  "encoding_candidates": [
+    "utf-8-sig",
+    "utf-8",
+    "gb18030",
+    "cp936",
+    "big5"
+  ],
+  "delimiter_candidates": [
+    ",",
+    "\t",
+    ";",
+    "|"
+  ],
+  "default_unknown_category": "保留",
+  "status_lookup": [
+    {
+      "input": "edit",
+      "expected": "精修"
+    },
+    {
+      "input": "edited",
+      "expected": "精修"
+    },
+    {
+      "input": "retouch",
+      "expected": "精修"
+    },
+    {
+      "input": "retouched",
+      "expected": "精修"
+    },
+    {
+      "input": "select",
+      "expected": "精修"
+    },
+    {
+      "input": "selected",
+      "expected": "精修"
+    },
+    {
+      "input": "修图",
+      "expected": "精修"
+    },
+    {
+      "input": "后期",
+      "expected": "精修"
+    },
+    {
+      "input": "后期处理",
+      "expected": "精修"
+    },
+    {
+      "input": "精修",
+      "expected": "精修"
+    },
+    {
+      "input": "精修片",
+      "expected": "精修"
+    },
+    {
+      "input": "需精修",
+      "expected": "精修"
+    },
+    {
+      "input": "需要精修",
+      "expected": "精修"
+    },
+    {
+      "input": "keep",
+      "expected": "保留"
+    },
+    {
+      "input": "kept",
+      "expected": "保留"
+    },
+    {
+      "input": "ok",
+      "expected": "保留"
+    },
+    {
+      "input": "pass",
+      "expected": "保留"
+    },
+    {
+      "input": "passed",
+      "expected": "保留"
+    },
+    {
+      "input": "yes",
+      "expected": "保留"
+    },
+    {
+      "input": "保留",
+      "expected": "保留"
+    },
+    {
+      "input": "保留片",
+      "expected": "保留"
+    },
+    {
+      "input": "留",
+      "expected": "保留"
+    },
+    {
+      "input": "留存",
+      "expected": "保留"
+    },
+    {
+      "input": "通过",
+      "expected": "保留"
+    },
+    {
+      "input": "-",
+      "expected": "不保留"
+    },
+    {
+      "input": "--",
+      "expected": "不保留"
+    },
+    {
+      "input": "/",
+      "expected": "不保留"
+    },
+    {
+      "input": "del",
+      "expected": "不保留"
+    },
+    {
+      "input": "delete",
+      "expected": "不保留"
+    },
+    {
+      "input": "deleted",
+      "expected": "不保留"
+    },
+    {
+      "input": "ng",
+      "expected": "不保留"
+    },
+    {
+      "input": "no",
+      "expected": "不保留"
+    },
+    {
+      "input": "reject",
+      "expected": "不保留"
+    },
+    {
+      "input": "rejected",
+      "expected": "不保留"
+    },
+    {
+      "input": "×",
+      "expected": "不保留"
+    },
+    {
+      "input": "—",
+      "expected": "不保留"
+    },
+    {
+      "input": "不保留",
+      "expected": "不保留"
+    },
+    {
+      "input": "不保留片",
+      "expected": "不保留"
+    },
+    {
+      "input": "不要",
+      "expected": "不保留"
+    },
+    {
+      "input": "删",
+      "expected": "不保留"
+    },
+    {
+      "input": "删除",
+      "expected": "不保留"
+    },
+    {
+      "input": "否",
+      "expected": "不保留"
+    },
+    {
+      "input": "废",
+      "expected": "不保留"
+    },
+    {
+      "input": "废片",
+      "expected": "不保留"
+    },
+    {
+      "input": "弃",
+      "expected": "不保留"
+    },
+    {
+      "input": "淘汰",
+      "expected": "不保留"
+    },
+    {
+      "input": " KEEP ",
+      "expected": "保留"
+    },
+    {
+      "input": "Keep",
+      "expected": "保留"
+    },
+    {
+      "input": "NO",
+      "expected": "不保留"
+    },
+    {
+      "input": "　精修　",
+      "expected": "精修"
+    },
+    {
+      "input": "ＫＥＥＰ",
+      "expected": "保留"
+    },
+    {
+      "input": "待定",
+      "expected": null
+    },
+    {
+      "input": "",
+      "expected": null
+    },
+    {
+      "input": "／",
+      "expected": "不保留"
+    }
+  ],
+  "column_cases": [
+    {
+      "id": "std",
+      "file": "csv/std.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态",
+          "time": "拍摄时间",
+          "remark": "留言"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "SIU0001.JPG",
+            "stem": "SIU0001",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "SIU0002.JPG",
+            "stem": "SIU0002",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 4,
+            "raw_name": "SIU0003.JPG",
+            "stem": "SIU0003",
+            "status_raw": "不保留",
+            "category": "不保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 3
+      }
+    },
+    {
+      "id": "gb18030",
+      "file": "csv/gb18030.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "gb18030",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "tab",
+      "file": "csv/tab.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": "\t",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "semicolon",
+      "file": "csv/semicolon.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ";",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "pipe",
+      "file": "csv/pipe.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": "|",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "header_synonyms",
+      "file": "csv/header_synonyms.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名称",
+          "status": "标记"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "custom_columns_no_override",
+      "file": "csv/custom_columns.csv",
+      "overrides": null,
+      "error": "选片清单的表头无法识别，缺少必需的列：文件名、状态\n实际表头：照片编号 | 结论",
+      "expected": null
+    },
+    {
+      "id": "custom_columns_override",
+      "file": "csv/custom_columns.csv",
+      "overrides": {
+        "name": "照片编号",
+        "status": "结论"
+      },
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "照片编号",
+          "status": "结论"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "missing_status",
+      "file": "csv/missing_status.csv",
+      "overrides": null,
+      "error": "选片清单的表头无法识别，缺少必需的列：状态\n实际表头：文件名 | 形容",
+      "expected": null
+    },
+    {
+      "id": "missing_name",
+      "file": "csv/missing_name.csv",
+      "overrides": null,
+      "error": "选片清单的表头无法识别，缺少必需的列：文件名\n实际表头：状态 | 留言",
+      "expected": null
+    },
+    {
+      "id": "unknown_status",
+      "file": "csv/unknown_status.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "待定",
+            "category": null,
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "A2.JPG",
+            "stem": "A2",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 4,
+            "raw_name": "A3.JPG",
+            "stem": "A3",
+            "status_raw": "再看看",
+            "category": null,
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 5,
+            "raw_name": "A4.JPG",
+            "stem": "A4",
+            "status_raw": "待定",
+            "category": null,
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [
+          "待定",
+          "再看看"
+        ],
+        "unique_stems": 4
+      }
+    },
+    {
+      "id": "empty",
+      "file": "csv/empty.csv",
+      "overrides": null,
+      "error": "选片清单是空文件：empty.csv",
+      "expected": null
+    },
+    {
+      "id": "blank_rows",
+      "file": "csv/blank_rows.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "A2.JPG",
+            "stem": "A2",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 2
+      }
+    },
+    {
+      "id": "header_only",
+      "file": "csv/header_only.csv",
+      "overrides": null,
+      "error": "选片清单里没有有效数据行：header_only.csv",
+      "expected": null
+    },
+    {
+      "id": "not_a_list",
+      "file": "csv/not_a_list.csv",
+      "overrides": null,
+      "error": "选片清单的表头无法识别，缺少必需的列：文件名、状态\n实际表头：a | b | c",
+      "expected": null
+    },
+    {
+      "id": "no_bom_utf8",
+      "file": "csv/no_bom_utf8.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "row_too_short",
+      "file": "csv/row_too_short.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 3,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "",
+            "category": null,
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [
+          ""
+        ],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "substring_header",
+      "file": "csv/substring_header.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名称(必填)",
+          "status": "选片状态(必填)",
+          "time": "拍摄日期(可选)"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "2026-09-21 15:54:00",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "mapping_unknown",
+      "file": "csv/mapping_unknown.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "待定",
+            "category": null,
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "A2.JPG",
+            "stem": "A2",
+            "status_raw": "待定",
+            "category": null,
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 4,
+            "raw_name": "A3.JPG",
+            "stem": "A3",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [
+          "待定"
+        ],
+        "unique_stems": 3
+      }
+    },
+    {
+      "id": "extra_columns",
+      "file": "csv/extra_columns.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "A1.JPG",
+            "stem": "A1",
+            "status_raw": "保留",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 1
+      }
+    },
+    {
+      "id": "status_variants",
+      "file": "csv/status_variants.csv",
+      "overrides": null,
+      "error": null,
+      "expected": {
+        "encoding": "utf-8-sig",
+        "delimiter": ",",
+        "column_map": {
+          "name": "文件名",
+          "status": "状态"
+        },
+        "rows": [
+          {
+            "line_no": 2,
+            "raw_name": "V1.JPG",
+            "stem": "V1",
+            "status_raw": "KEEP",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 3,
+            "raw_name": "V2.JPG",
+            "stem": "V2",
+            "status_raw": "Keep",
+            "category": "保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 4,
+            "raw_name": "V3.JPG",
+            "stem": "V3",
+            "status_raw": "NO",
+            "category": "不保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 5,
+            "raw_name": "V4.JPG",
+            "stem": "V4",
+            "status_raw": "×",
+            "category": "不保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 6,
+            "raw_name": "V5.JPG",
+            "stem": "V5",
+            "status_raw": "否",
+            "category": "不保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 7,
+            "raw_name": "V6.JPG",
+            "stem": "V6",
+            "status_raw": "删除",
+            "category": "不保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 8,
+            "raw_name": "V7.JPG",
+            "stem": "V7",
+            "status_raw": "-",
+            "category": "不保留",
+            "shot_time": "",
+            "remark": ""
+          },
+          {
+            "line_no": 9,
+            "raw_name": "V8.JPG",
+            "stem": "V8",
+            "status_raw": "精修",
+            "category": "精修",
+            "shot_time": "",
+            "remark": ""
+          }
+        ],
+        "unknown_statuses": [],
+        "unique_stems": 8
+      }
+    }
+  ],
+  "mapping_cases": [
+    {
+      "id": "m1",
+      "file": "csv/unknown_status.csv",
+      "mapping": {
+        "待定": "精修"
+      },
+      "expected_categories": [
+        "精修",
+        "保留",
+        null,
+        "精修"
+      ],
+      "unknown_statuses_after": [
+        "再看看"
+      ]
+    },
+    {
+      "id": "m2",
+      "file": "csv/mapping_unknown.csv",
+      "mapping": {
+        "待定": "精修"
+      },
+      "expected_categories": [
+        "精修",
+        "精修",
+        "保留"
+      ],
+      "unknown_statuses_after": []
+    }
+  ],
+  "probable_cases": [
+    {
+      "id": "good",
+      "file": "csv/std.csv",
+      "expected": true
+    },
+    {
+      "id": "not_a_list",
+      "file": "csv/not_a_list.csv",
+      "expected": false
+    },
+    {
+      "id": "header_only",
+      "file": "csv/header_only.csv",
+      "expected": true
+    },
+    {
+      "id": "empty",
+      "file": "csv/empty.csv",
+      "expected": false
+    },
+    {
+      "id": "custom_columns",
+      "file": "csv/custom_columns.csv",
+      "expected": false
+    }
+  ]
+}

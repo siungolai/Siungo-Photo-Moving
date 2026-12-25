@@ -1,0 +1,243 @@
+{
+  "category_order": [
+    "精修",
+    "保留",
+    "不保留",
+    "视频"
+  ],
+  "category_is_classification": [
+    {
+      "category": "精修",
+      "expected": true
+    },
+    {
+      "category": "保留",
+      "expected": true
+    },
+    {
+      "category": "不保留",
+      "expected": true
+    },
+    {
+      "category": "视频",
+      "expected": false
+    }
+  ],
+  "outcome_order": [
+    "目标同名，跳过",
+    "歧义，需人工确认",
+    "清单有行、未见素材",
+    "拍摄时间无法识别",
+    "失败",
+    "提示",
+    "留在原地",
+    "已在目标位置"
+  ],
+  "outcome_values": [
+    {
+      "value": "已移动",
+      "order": 8
+    },
+    {
+      "value": "已在目标位置",
+      "order": 7
+    },
+    {
+      "value": "目标同名，跳过",
+      "order": 0
+    },
+    {
+      "value": "留在原地",
+      "order": 6
+    },
+    {
+      "value": "歧义，需人工确认",
+      "order": 1
+    },
+    {
+      "value": "清单有行、未见素材",
+      "order": 2
+    },
+    {
+      "value": "拍摄时间无法识别",
+      "order": 3
+    },
+    {
+      "value": "提示",
+      "order": 5
+    },
+    {
+      "value": "失败",
+      "order": 4
+    }
+  ],
+  "video_extensions": [
+    ".avi",
+    ".insv",
+    ".m2ts",
+    ".mkv",
+    ".mov",
+    ".mp4",
+    ".mts",
+    ".mxf"
+  ],
+  "image_extensions": [
+    ".bmp",
+    ".gif",
+    ".heic",
+    ".heif",
+    ".jpeg",
+    ".jpg",
+    ".png",
+    ".tif",
+    ".tiff",
+    ".webp"
+  ],
+  "raw_extensions": [
+    ".3fr",
+    ".arw",
+    ".cr2",
+    ".cr3",
+    ".crw",
+    ".dng",
+    ".iiq",
+    ".nef",
+    ".nrw",
+    ".orf",
+    ".pef",
+    ".raf",
+    ".raw",
+    ".rw2",
+    ".rwl",
+    ".sr2",
+    ".srf",
+    ".srw"
+  ],
+  "media_extensions": [
+    ".3fr",
+    ".arw",
+    ".avi",
+    ".bmp",
+    ".cr2",
+    ".cr3",
+    ".crw",
+    ".dng",
+    ".gif",
+    ".heic",
+    ".heif",
+    ".iiq",
+    ".insv",
+    ".jpeg",
+    ".jpg",
+    ".m2ts",
+    ".mkv",
+    ".mov",
+    ".mp4",
+    ".mts",
+    ".mxf",
+    ".nef",
+    ".nrw",
+    ".orf",
+    ".pef",
+    ".png",
+    ".raf",
+    ".raw",
+    ".rw2",
+    ".rwl",
+    ".sr2",
+    ".srf",
+    ".srw",
+    ".tif",
+    ".tiff",
+    ".webp"
+  ],
+  "sidecar_extensions": [
+    ".aae",
+    ".dop",
+    ".lrv",
+    ".pp3",
+    ".thm",
+    ".xmp"
+  ],
+  "csv_extension": ".csv",
+  "normalise_stem": [
+    {
+      "raw": "IMG_0001.JPG",
+      "expected": "IMG_0001"
+    },
+    {
+      "raw": "img_0001.arw",
+      "expected": "IMG_0001"
+    },
+    {
+      "raw": "  IMG_0001.JPG  ",
+      "expected": "IMG_0001"
+    },
+    {
+      "raw": "a.b.jpg",
+      "expected": "A.B"
+    },
+    {
+      "raw": "DSC_0001",
+      "expected": "DSC_0001"
+    },
+    {
+      "raw": "",
+      "expected": ""
+    },
+    {
+      "raw": "   ",
+      "expected": ""
+    },
+    {
+      "raw": "a.tar.gz",
+      "expected": "A.TAR"
+    },
+    {
+      "raw": "file",
+      "expected": "FILE"
+    },
+    {
+      "raw": "  文件名.JPG  ",
+      "expected": "文件名"
+    },
+    {
+      "raw": "ＡＢＣ.JPG",
+      "expected": "ＡＢＣ"
+    }
+  ],
+  "is_video_name": [
+    {
+      "raw": "20260921_C0108.MP4",
+      "expected": true
+    },
+    {
+      "raw": "a.mov",
+      "expected": true
+    },
+    {
+      "raw": "a.JPG",
+      "expected": false
+    },
+    {
+      "raw": "a.arw",
+      "expected": false
+    },
+    {
+      "raw": "",
+      "expected": false
+    },
+    {
+      "raw": ".mp4",
+      "expected": false
+    },
+    {
+      "raw": "a.b.MP4",
+      "expected": true
+    },
+    {
+      "raw": "A.MTS",
+      "expected": true
+    }
+  ]
+}

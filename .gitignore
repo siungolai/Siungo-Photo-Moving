@@ -16,6 +16,9 @@ release/
 # 历史版本的 exe 只留本机，不进仓库（要分发走 GitHub Releases）
 version/
 
+# ---- Rust ----
+target/
+
 # ---- 本地运行时产物 ----
 *.log
 整理报告_*.csv

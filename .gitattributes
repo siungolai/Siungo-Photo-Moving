@@ -1,2 +1,4 @@
 # 钩子脚本在 Windows 的 Git sh 与 Unix 两端均保持 LF 行尾（PIPE-CI-004）
 .githooks/* text eol=lf
+# Rust 黄金夹具按生成脚本的原始字节入库（含 GB18030 字节与 LF 行尾），不做行尾转换（#20）
+crates/core/fixtures/** -text

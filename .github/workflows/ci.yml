@@ -30,3 +30,15 @@ jobs:
 
       - name: Test
         run: python -m pytest -q
+
+      # ---- Rust 核心规则库（#20）：desktop-rust 最小门禁，appendix/03 第 3.2 节 ----
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Rust test
+        run: cargo test --workspace --locked

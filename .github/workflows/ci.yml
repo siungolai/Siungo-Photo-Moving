@@ -1,0 +1,29 @@
+# L2 门禁工作流（PIPE-CI-001）：同时含 lint 与 test 两类步骤。
+# check-assets（L3，见 #5）与分支保护（L3，见 #5）不在本单范围。
+name: ci
+
+on:
+  - push
+  - pull_request
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dev dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Lint
+        run: python -m ruff check src tests tools
+
+      - name: Test
+        run: python -m pytest -q

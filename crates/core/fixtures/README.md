@@ -1,12 +1,17 @@
 # 黄金夹具（crates/core/fixtures）
 
-这些 JSON / CSV 文件由 Python 参考实现 `src/siungo_photo_moving/` 生成，是 Rust `siungo_core`
-与 Python 参考实现等价的判据（见 issue #20）。
+这些 JSON / CSV 文件历史上由 Python 参考实现（`src/siungo_photo_moving/`，已于 #22 移除，
+历史见 git）生成，曾作为 Rust `siungo_core` 与 Python 参考实现等价的判据（见 issue #20）。
 
-- 生成脚本：`crates/core/fixtures/gen_fixtures.py`
-- 重新生成（仓库根目录，pwsh7）：`py -3.10 crates/core/fixtures/gen_fixtures.py`
-- 生成脚本只读 `src/siungo_photo_moving/`，运行期 Rust 测试只读本目录，不依赖 Python。
+- 生成脚本：`crates/core/fixtures/gen_fixtures.py`（已于 #22 移除，历史见 git）
+- 重新生成：Python 参考实现已随 #22 移除，仓库内不再提供可重跑的生成入口；需要对照时见 git
+  历史中的 `gen_fixtures.py` 与 `src/siungo_photo_moving/`。
+- 运行期 Rust 测试只读本目录，不依赖 Python。
 - 夹具内容是确定性的：连续运行两次输出逐字节一致（无时间戳、无临时绝对路径、无哈希顺序）。
+
+> 下文出现的 `tests/test_*.py`、`config.py`、`theme.py`、`app.py` 等路径均指向已随 #22
+> 移除的历史 Python 参考实现，仅作为夹具语义的来源记录；当前对照基准是 `crates/core/src/`
+> 下的 Rust 单测。
 
 ## 约定
 
@@ -329,9 +334,9 @@
 
 ### 已接受的等价例外（#24）
 
-以下三类边界是 Python 参考实现（`src/siungo_photo_moving/`）的未捕获异常 / 非标准解析行为。Owner 已在 issue #24 评论
-（2026-12-25T11:04:22Z）决定按**选项 A** 接受 Rust 侧行为为等价例外：Rust 不复制 Python 的崩溃路径，统一
-「不崩溃 + 回退默认 + `warn`」，Python 参考实现本轮不动。登记理由：这些崩溃都只在人手改写入畸形 `config.json` 时才触发，
+以下三类边界是历史 Python 参考实现（`src/siungo_photo_moving/`，#22 已移除）的未捕获异常 /
+非标准解析行为。Owner 已在 issue #24 评论（2026-12-25T11:04:22Z）决定按**选项 A** 接受 Rust
+侧行为为等价例外：Rust 不复制该崩溃路径，统一「不崩溃 + 回退默认 + `warn`」。登记理由：这些崩溃都只在人手改写入畸形 `config.json` 时才触发，
 复制崩溃路径不带来可用价值。互链：issue #24、PR #23、issue #20 评论
 https://github.com/siungolai/Siungo-Photo-Moving/issues/20#issuecomment-8063030763 。
 
@@ -355,4 +360,4 @@ https://github.com/siungolai/Siungo-Photo-Moving/issues/20#issuecomment-80630307
    - Rust 等价例外：`serde_json` 拒绝这些字面量 → 整份配置回退默认（上例会丢 `appearance='dark'`）。影响仅限
      手改写入非标准字面量的场景。
 
-收敛：PC 阶段 issue #22 移除 Python 实现后，上述 Python 侧行为不再作为对照基准，本例外自然收敛。
+收敛：#22 移除 Python 实现后，上述 Python 侧行为不再作为对照基准，本例外自然收敛。

@@ -1,0 +1,12 @@
+#!/bin/sh
+# pre-commit 资产/隐私门钩子（PIPE-CI-004）：调用仓内 tools/check-assets.ps1 -Staged。
+# 行尾必须保持 LF（见 .gitattributes）；本脚本不引用本地 _dev\pipeline-spec 路径。
+root="$(git rev-parse --show-toplevel)"
+
+if ! command -v pwsh >/dev/null 2>&1; then
+    echo "POLICY: 未找到 pwsh，资产门钩子无法执行（fail closed）" >&2
+    exit 1
+fi
+
+pwsh -NoProfile -File "$root/tools/check-assets.ps1" -Staged
+exit $?

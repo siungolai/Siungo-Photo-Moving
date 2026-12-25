@@ -1,0 +1,2 @@
+# 钩子脚本在 Windows 的 Git sh 与 Unix 两端均保持 LF 行尾（PIPE-CI-004）
+.githooks/* text eol=lf

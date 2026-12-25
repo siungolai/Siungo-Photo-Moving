@@ -6,7 +6,7 @@
 .DESCRIPTION
     本脚本是本仓库自带的资产/隐私门实现，供 pre-commit 钩子（-Staged）与 CI 全量检查（-All）双兜底调用。
     拒绝清单（PIPE-CI-005，固定不可放宽）：
-      - 二进制/签名类扩展名：apk/exe/dll/jks/keystore/aab
+      - 二进制/签名类扩展名：apk/exe/dll/jks/keystore/aab/rlib/rmeta/lib/pdb
       - 日志文件：*.log
       - 截图类扩展名：png/jpg/jpeg（仅可由 tools/asset-allowlist.txt 逐文件登记豁免）
       - 单文件 > 512 KiB
@@ -33,7 +33,7 @@ param(
 $maxBytes = 512 * 1024
 $violations = 0
 
-$hardExt = @('apk', 'exe', 'dll', 'jks', 'keystore', 'aab')
+$hardExt = @('apk', 'exe', 'dll', 'jks', 'keystore', 'aab', 'rlib', 'rmeta', 'lib', 'pdb')
 $logExt = @('log')
 $shotExt = @('png', 'jpg', 'jpeg')
 

@@ -31,13 +31,19 @@
 2. 把它放进本次拍摄的工作目录（与 `待分类/` 同级）
 3. 双击运行
 
-### 方式二：从源码运行
+### 方式二：从源码构建
+
+需要 Rust 稳定工具链（stable + clippy 组件）：
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe -m siungo_photo_moving
+# 跑门禁（lint + 测试）后出 release 产物
+powershell -ExecutionPolicy Bypass -File build.ps1
+
+# 或直接用 cargo
+cargo build --release --locked
 ```
+
+产物在 `dist\SiungoPhotoMoving.exe`（`build.ps1`）或 `target\release\SiungoPhotoMoving.exe`（cargo 直编）。
 
 ---
 
@@ -186,7 +192,7 @@ python -m venv .venv
 
 **被杀毒软件拦了？**
 
-PyInstaller 单文件 exe 的常见误报。可以从源码运行，或对该文件加白名单。
+Rust 编译出的 release exe 偶尔会被杀毒软件误报。可以从源码自行构建，或对该文件加白名单。
 
 **Excel 另存的 CSV 打开是乱码？**
 
@@ -200,8 +206,8 @@ PyInstaller 单文件 exe 的常见误报。可以从源码运行，或对该文
 
 ## 设计取舍
 
-- **为什么做成单文件 exe**：交付对象是不装 Python 的机器，「复制到客户文件夹里双击」这个动作最不容易出错。
-- **为什么用 CustomTkinter 而不是 Qt**：MIT 许可对开源最省心，体积从 100MB+ 降到 30MB 上下，而这个工具只需要表格 + 按钮 + 进度条。
+- **为什么做成单文件 exe**：交付对象是不装开发环境的机器，「复制到客户文件夹里双击」这个动作最不容易出错。
+- **为什么用 egui/eframe**：纯 Rust 桌面栈，与规则层 core crate 同仓编译，无需打包额外语言运行时。
 - **为什么用「文件主干」而不是「拍摄时间」做主匹配键**：实测一份 181 行的清单里有 12 组同秒时间戳，秒级精度不足以区分；主干是唯一且 100% 命中的。详见 `docs/adr/0001-文件主干为唯一匹配键.md`。
 - **为什么视频不参与三分类**：选片清单表达的是对照片的精修/保留意图，视频没有对应概念。
 - **为什么不打包字体**：避免 exe 体积膨胀与字体授权问题；标题优先用系统已装的思源宋体 / Noto Serif SC，缺失则回退微软雅黑。
@@ -212,49 +218,17 @@ PyInstaller 单文件 exe 的常见误报。可以从源码运行，或对该文
 
 ## 开发
 
-```text
-src/siungo_photo_moving/
-├─ domain.py       领域模型与纯规则（无 I/O）
-├─ layout.py       工作目录的形状：哪些是输入/输出、清单去哪找（纯计算）
-├─ csv_reader.py   选片清单解析
-├─ scanner.py      扫描与「同主群」归并，产出可传值的快照
-├─ matcher.py      匹配：主干优先、时间兜底、歧义不猜
-├─ planner.py      生成搬运计划（预览）
-├─ executor.py     执行搬运
-├─ reporter.py     整理报告与摘要
-├─ workflow.py     把「扫描快照 + 选片清单」凑成一次任务
-├─ session.py      一次整理任务的状态与迁移
-├─ config.py       配置存取（唯一做「字符串 ↔ 分类」适配的地方）
-├─ paths.py        Windows 长路径：文件系统访问一律过它
-├─ theme.py        品牌配色与日夜主题
-└─ app.py          图形界面
-```
-
-`session.py` 拥有「一次整理任务的状态」——换清单、改开关、预览、问未识别状态的归属、执行、导出报告；界面只把它的快照画出来、把动作转发进去。`layout.py` 拥有「工作目录的形状」——待分类在哪、三个分类文件夹叫什么、选片清单去哪找，别处一律问它。规则收在各自的 module 里，所以这两处不用开界面就能测。为什么这样分、以及哪些规则不许绕过，见 `docs/adr/0003-界面不拥有规则.md`。
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-
-# 跑测试
-.\.venv\Scripts\python.exe -m pytest -q
-
-# 跑 lint
-.\.venv\Scripts\python.exe -m ruff check src tests tools
-
-# 直接运行（不开 exe）
-.\.venv\Scripts\python.exe -m siungo_photo_moving
-```
-
-Rust 核心规则库 `siungo-core`（阶段 PA，见 `crates/core/` 与 issue #20；Python 实现仍是当前交付物，Rust crate 是逐模块对齐的核心规则库，界面与切换见 #21 / #22）：
+需要 Rust 稳定工具链（stable + clippy 组件）。工作区两个 crate：
 
 ```text
-crates/core/
-├─ src/           13 个模块逐模块对齐 Python（errors / domain / layout / paths / config / csv_reader /
-│                 scanner / matcher / planner / executor / reporter / workflow / session）
-├─ fixtures/      Python 参考实现生成的黄金夹具（gen_fixtures.py + 7 个 JSON + csv/，契约见 fixtures/README.md）
-└─ tests/         golden_fixtures.rs：只读夹具，运行时不依赖 Python
+crates/
+├─ core/   规则层：领域模型、清单解析、扫描、匹配、计划、执行、报告、配置（纯规则，无界面依赖）
+│          ├─ fixtures/  黄金夹具（JSON / CSV，契约见 fixtures/README.md）
+│          └─ tests/     golden_fixtures.rs：只读夹具，运行时不依赖 Python
+└─ app/    eframe/egui 桌面界面，接入 siungo_core；图标在 crates/app/assets/
 ```
+
+`core` 拥有规则与一次整理任务的状态；`app` 只把快照画出来、把动作转发进去。规则收在 core 各模块里，不用开界面就能测。为什么这样分、以及哪些规则不许绕过，见 `docs/adr/0003-界面不拥有规则.md`。
 
 ```powershell
 # Rust lint（需要稳定版 Rust 工具链 + clippy 组件）
@@ -262,9 +236,6 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 # Rust 测试（模块单测 + 黄金夹具集成测试）
 cargo test --workspace --locked
-
-# 重新生成黄金夹具（需要 Python 参考实现；输出应与仓库内夹具逐字节一致）
-py -3.10 crates/core/fixtures/gen_fixtures.py
 ```
 
 ### 打包
@@ -273,15 +244,11 @@ py -3.10 crates/core/fixtures/gen_fixtures.py
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-产物：`dist\SiungoPhotoMoving.exe`。
+产物：`dist\SiungoPhotoMoving.exe`。`build.ps1` 先跑 clippy 与测试，再 `cargo build --release --locked`，把 release exe 复制到 `dist\`；加 `-Clean` 清掉旧产物（target 与 dist），加 `-SkipTests` 跳过 clippy 与测试。
 
-`build.ps1` 会先跑测试与 lint、再生成图标、最后调 PyInstaller。加 `-Clean` 清掉旧产物，加 `-SkipTests` 跳过测试（lint 仍然会跑）。
+实测 release 产物 `15,533,751` 字节（约 14.81 MiB，#21 本机 release 构建，n=1）。
 
-重新生成应用图标：
-
-```powershell
-.\.venv\Scripts\python.exe tools\make_icon.py
-```
+> 历史 Python 参考实现已于 #22 移除，历史见 git 记录。
 
 ---
 

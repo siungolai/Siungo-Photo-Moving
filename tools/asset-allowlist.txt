@@ -1,6 +1,5 @@
 # 允许清单（PIPE-CI-005）：仅豁免截图类扩展名（png/jpg/jpeg），不放宽其它任何拒绝项。
 # 格式：<仓库相对路径> <理由> <YYYY-MM-DD>；空白分隔；# 注释与空行跳过；缺日期或格式非法即判违规。
-docs/images/icon.png README/docs 展示用应用图标 2026-12-25
 docs/images/screenshot-dark.png README 深色主题界面截图 2026-12-25
 docs/images/screenshot-light.png README 浅色主题界面截图 2026-12-25
 docs/images/screenshot-result.png README 搬运结果界面截图 2026-12-25

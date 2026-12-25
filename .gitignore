@@ -1,23 +1,9 @@
-# ---- Python ----
-__pycache__/
-*.py[cod]
-*.egg-info/
-build/
-dist/
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# ---- PyInstaller ----
-*.spec.bak
-release/
-# 历史版本的 exe 只留本机，不进仓库（要分发走 GitHub Releases）
-version/
-
 # ---- Rust ----
 target/
+dist/
+
+# 历史版本的 exe 只留本机，不进仓库（要分发走 GitHub Releases）
+version/
 
 # ---- 本地运行时产物 ----
 *.log

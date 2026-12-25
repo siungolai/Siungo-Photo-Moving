@@ -343,7 +343,7 @@ https://github.com/siungolai/Siungo-Photo-Moving/issues/20#issuecomment-80630307
 
 2. **字符串字段（`appearance` / `last_work_dir` / `window_geometry`）给了非字符串**
    - Python：`config.py:49-54` 的 `cls(**data)` 原样保留非字符串值，界面层崩溃：`theme.py:377` `install_theme` →
-     `ctk.set_appearance_mode(123)` 抛 `AttributeError: ... has no attribute 'lower'`；`app.py:435-436`
+     `ctk.set_appearance_mode(123)` 抛 `AttributeError: ... has no attribute 'lower'`；`app.py:435-437`
      `Path(123)` 抛 `TypeError: argument should be a str or an os.PathLike ...`；`app.py:89`
      `self.geometry(123)` 由 Tk 报错。
    - Rust 等价例外：该字段回退默认值 + `warn`。对应单测

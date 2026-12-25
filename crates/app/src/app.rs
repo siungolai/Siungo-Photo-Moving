@@ -85,8 +85,8 @@ pub struct SiungoApp {
 pub fn native_options() -> eframe::NativeOptions {
     let mut builder = egui::ViewportBuilder::default()
         .with_title(format!("{APP_DISPLAY_NAME} · Siungo Photo Moving v{VERSION}"))
-        .with_inner_size([1040.0, 780.0])
-        .with_min_inner_size([900.0, 660.0]);
+        .with_inner_size([1040.0f32, 780.0f32])
+        .with_min_inner_size([900.0f32, 660.0f32]);
     if let Some(icon) = load_icon() {
         builder = builder.with_icon(Arc::new(icon));
     }
@@ -149,7 +149,7 @@ impl SiungoApp {
             list_names: Vec::new(),
             selected_list: String::new(),
             busy: false,
-            progress: 1.0,
+            progress: 1.0f32,
             status_text: "先选择工作目录".to_string(),
             mapping: None,
             mapping_open: false,
@@ -200,7 +200,7 @@ impl SiungoApp {
             }
             UiEvent::Progress(index, total, path) => {
                 self.progress = if total == 0 {
-                    1.0
+                    1.0f32
                 } else {
                     index as f32 / total as f32
                 };
@@ -252,7 +252,7 @@ impl SiungoApp {
     fn render_header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new(APP_DISPLAY_NAME).size(24.0).strong());
+                ui.label(RichText::new(APP_DISPLAY_NAME).size(24.0f32).strong());
                 ui.label(
                     RichText::new("按选片清单，把一次拍摄的素材分到 精修 / 保留 / 不保留")
                         .color(self.palette.muted),
@@ -278,7 +278,7 @@ impl SiungoApp {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label("工作目录");
-                ui.add(TextEdit::singleline(&mut self.work_dir_text).desired_width(420.0));
+                ui.add(TextEdit::singleline(&mut self.work_dir_text).desired_width(420.0f32));
                 if ui.button("选择文件夹…").clicked() {
                     self.choose_dir();
                 }
@@ -364,7 +364,7 @@ impl SiungoApp {
             .column(egui_extras::Column::auto())
             .column(egui_extras::Column::auto())
             .column(egui_extras::Column::remainder())
-            .header(24.0, |mut row| {
+            .header(24.0f32, |mut row| {
                 row.col(|ui| {
                     ui.label("分类");
                 });
@@ -380,7 +380,7 @@ impl SiungoApp {
             })
             .body(|mut body| {
                 for action in &plan.actions {
-                    body.row(26.0, |mut row| {
+                    body.row(26.0f32, |mut row| {
                         row.col(|ui| {
                             ui.label(
                                 RichText::new(action.category.value())
@@ -464,7 +464,7 @@ impl SiungoApp {
     }
 
     fn render_action_bar(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
+        ui.add_space(8.0f32);
         ui.label(RichText::new(&self.status_text).color(self.palette.muted));
         ui.add(egui::ProgressBar::new(self.progress).show_percentage());
         ui.horizontal(|ui| {
@@ -559,7 +559,7 @@ impl SiungoApp {
             return;
         }
         self.busy = true;
-        self.progress = 0.0;
+        self.progress = 0.0f32;
         self.status_text = "正在扫描并比对清单……".to_string();
         let _ = self.tx.send(WorkerCommand::Preview);
     }
@@ -591,7 +591,7 @@ impl SiungoApp {
     fn start_run(&mut self) {
         self.cancel.store(false, Ordering::SeqCst);
         self.busy = true;
-        self.progress = 0.0;
+        self.progress = 0.0f32;
         self.status_text = "正在搬运……".to_string();
         let _ = self.tx.send(WorkerCommand::Run);
     }

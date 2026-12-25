@@ -106,12 +106,12 @@ impl Palette {
         visuals.extreme_bg_color = if self.dark { brown() } else { cream() };
         visuals.panel_fill = if self.dark { brown_soft() } else { Color32::WHITE };
         visuals.window_fill = if self.dark { brown_soft() } else { Color32::WHITE };
-        visuals.window_stroke = Stroke::new(1.0, if self.dark { brown_line() } else { line_light() });
+        visuals.window_stroke = Stroke::new(1.0f32, if self.dark { brown_line() } else { line_light() });
         visuals.override_text_color = Some(self.ink);
-        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, self.ink);
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0f32, self.ink);
         visuals.widgets.noninteractive.bg_stroke =
-            Stroke::new(1.0, if self.dark { brown_line() } else { line_light() });
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, self.brand_hover);
+            Stroke::new(1.0f32, if self.dark { brown_line() } else { line_light() });
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0f32, self.brand_hover);
         visuals
     }
 }

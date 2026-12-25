@@ -1532,6 +1532,22 @@ def build_reporter() -> dict:
 
 # ---------------------------------------------------------------- 7. config.json
 
+BOOL_SWITCHES = ("extract_videos", "fallback_by_time", "write_report")
+
+
+def _effective_config(config: AppConfig) -> dict:
+    """`AppConfig.load` 之后的「生效取值」：`to_json()` 基础上把三个布尔开关按 Python 真值归一成 bool。
+
+    Python `load` 用 `cls(**data)` 把手改 JSON 里的值原样存进 dataclass（`"write_report": "no"`
+    会原样保留、`to_json()` 也原样回写），读取处一律按真值判断（`if not extract_videos:`、
+    `if self.settings.write_report:`）。Rust `AppConfig` 的字段是 `bool`，按同一 `bool(value)`
+    真值语义在 load 时归一，所以夹具的 `expected` 记归一后的生效值。
+    """
+    data = config.to_json()
+    for key in BOOL_SWITCHES:
+        data[key] = bool(data[key])
+    return data
+
 
 def build_config() -> dict:
     defaults = AppConfig().to_json()
@@ -1587,6 +1603,36 @@ def build_config() -> dict:
                 ensure_ascii=False,
             ),
         },
+        # 布尔开关的手改非布尔值：Python 原样保留、读取处按真值判断（见 _effective_config）。
+        # 非空字符串 "no" / "false" / "0" 与非空对象都是真值；"" / 0 / 0.0 / -0.0 / [] / null 是假值。
+        {
+            "id": "truthy_non_bool_switches",
+            "raw": json.dumps(
+                {
+                    "write_report": "no",
+                    "extract_videos": "false",
+                    "fallback_by_time": {"a": 1},
+                },
+                ensure_ascii=False,
+            ),
+        },
+        {
+            "id": "falsy_non_bool_switches",
+            "raw": json.dumps(
+                {"write_report": "", "extract_videos": 0, "fallback_by_time": []},
+                ensure_ascii=False,
+            ),
+        },
+        {
+            "id": "falsy_null_and_float_switches",
+            "raw": json.dumps(
+                {"write_report": -0.0, "extract_videos": None, "fallback_by_time": 0.0},
+            ),
+        },
+        {
+            "id": "truthy_string_number_switches",
+            "raw": json.dumps({"extract_videos": "0", "write_report": "false"}),
+        },
     ]
 
     load_cases: list[dict] = []
@@ -1600,7 +1646,11 @@ def build_config() -> dict:
                 path.write_text(spec["raw"], encoding="utf-8")
             config = AppConfig.load(path)
             load_cases.append(
-                {"id": spec["id"], "raw": spec["raw"], "expected": config.to_json()}
+                {
+                    "id": spec["id"],
+                    "raw": spec["raw"],
+                    "expected": _effective_config(config),
+                }
             )
 
     default_config = AppConfig()

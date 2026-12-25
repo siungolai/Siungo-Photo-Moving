@@ -45,6 +45,12 @@ impl Default for AppConfig {
 
 impl AppConfig {
     /// 读取配置；文件不存在、读不出来、不是 JSON 对象都回退默认值。
+    ///
+    /// 与 Python `config.py: AppConfig.load` 的边界对照：
+    /// - 文件不存在 → 默认值；`OSError` / 坏 JSON → 警告 + 默认值（与 Python 相同）。
+    /// - 非 UTF-8 字节：Python 的 `read_text(encoding="utf-8")` 抛 `UnicodeDecodeError`
+    ///   （不被 `except (OSError, json.JSONDecodeError)` 捕获，向上抛出）。这里不复制崩溃，
+    ///   按“读不出来”警告 + 默认值（见 issue #24）。
     pub fn load(path: Option<&Path>) -> AppConfig {
         let target = path
             .map(Path::to_path_buf)
@@ -68,29 +74,41 @@ impl AppConfig {
         }
     }
 
-    /// 从 JSON 值容错读取：只认认识的键；类型不对的已知键保留默认值并记警告。
+    /// 从 JSON 值读取配置，取值语义对齐 Python `config.py: AppConfig.load`。
+    ///
+    /// Python 用 `cls(**data)` 把认识的键原样存进 dataclass，读取处自己解释类型：
+    /// - 三个布尔开关（`extract_videos` / `fallback_by_time` / `write_report`）在 Python 里
+    ///   一律按真值使用（`if not extract_videos:`、`if self.settings.write_report:`），
+    ///   所以手改 JSON 里的任意值（`"no"`、`0`、`""`、`[]`、`null`…）都按 Python `bool(value)`
+    ///   的真值语义归一成 `bool`。`save()` 写回的是归一后的 `true`/`false`（Python 把原始值
+    ///   原样写回：读取处行为一致，落盘文本不同）。
+    /// - `appearance` / `last_work_dir` / `window_geometry`：字符串原样保留；不是字符串时
+    ///   Python 会保留原值并在界面层抛异常（`install_theme(123)` → `AttributeError`、
+    ///   `Path(123)` → `TypeError`、`geometry(123)` → Tcl 报错）。这里不复制崩溃，回退该字段
+    ///   默认值并记警告（见 issue #24）。
+    /// - `output_dir_names`：`_names_from_json` 的规则不变（只认「认识的分类名 + 非空字符串」）。
     pub fn from_json_value(value: &Value) -> AppConfig {
         let mut config = AppConfig::default();
         let Some(map) = value.as_object() else {
             return config;
         };
-        if let Some(v) = map.get("last_work_dir").and_then(Value::as_str) {
-            config.last_work_dir = v.to_string();
+        if let Some(v) = map.get("extract_videos") {
+            config.extract_videos = python_truthy(v);
         }
-        if let Some(v) = map.get("extract_videos").and_then(Value::as_bool) {
-            config.extract_videos = v;
+        if let Some(v) = map.get("fallback_by_time") {
+            config.fallback_by_time = python_truthy(v);
         }
-        if let Some(v) = map.get("fallback_by_time").and_then(Value::as_bool) {
-            config.fallback_by_time = v;
+        if let Some(v) = map.get("write_report") {
+            config.write_report = python_truthy(v);
         }
-        if let Some(v) = map.get("write_report").and_then(Value::as_bool) {
-            config.write_report = v;
+        if let Some(v) = map.get("last_work_dir") {
+            config.last_work_dir = string_or_default(v, "last_work_dir", "");
         }
-        if let Some(v) = map.get("appearance").and_then(Value::as_str) {
-            config.appearance = v.to_string();
+        if let Some(v) = map.get("appearance") {
+            config.appearance = string_or_default(v, "appearance", "light");
         }
-        if let Some(v) = map.get("window_geometry").and_then(Value::as_str) {
-            config.window_geometry = v.to_string();
+        if let Some(v) = map.get("window_geometry") {
+            config.window_geometry = string_or_default(v, "window_geometry", "");
         }
         config.output_dir_names = names_from_json(map.get("output_dir_names"));
         config
@@ -124,6 +142,34 @@ impl AppConfig {
     /// 按当前设置描述一个工作目录（只提供文件夹名）。
     pub fn layout_for(&self, root: impl Into<PathBuf>) -> WorkLayout {
         WorkLayout::with_names(root, self.output_dir_names.clone())
+    }
+}
+
+/// Python `bool(value)` 的真值语义：`None` / `False` / `0` / `0.0` / 空串 / 空列表 / 空对象为假，
+/// 其余为真（含非空字符串 `"false"`、`"0"` 与非空对象）。
+fn python_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => match number.as_f64() {
+            Some(f) => f != 0.0,
+            None => true,
+        },
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+    }
+}
+
+/// 字符串字段：JSON 字符串原样取用；其他类型回退字段默认值并警告
+/// （Python 保留原值、稍后在界面层崩溃，见 issue #24）。
+fn string_or_default(value: &Value, field: &str, default: &str) -> String {
+    match value.as_str() {
+        Some(text) => text.to_string(),
+        None => {
+            log::warn!("配置里的 {field} 不是字符串，改用默认值：{value}");
+            default.to_string()
+        }
     }
 }
 
@@ -382,6 +428,119 @@ mod tests {
         AppConfig::default().save(Some(&blocker.join("config.json")));
 
         assert_eq!(fs::read_to_string(&blocker).expect("读阻塞文件"), "x");
+        clean_up(&root);
+    }
+
+    // ------------------------------------------------ 布尔开关的非布尔值（Python 真值语义）
+
+    /// 对应 fixtures/config.json `truthy_non_bool_switches` 与 Python `config.py: cls(**data)` +
+    /// 读取处真值判断：`"no"`、`"false"` 是非空字符串（真值），非空对象也是真值。
+    #[test]
+    fn test_truthy_non_bool_switches_follow_python_truthiness() {
+        let root = test_temp_dir("truthy_switches");
+        let path = root.join("config.json");
+        write_raw(
+            &path,
+            r#"{"write_report": "no", "extract_videos": "false", "fallback_by_time": {"a": 1}}"#,
+        );
+
+        let config = AppConfig::load(Some(&path));
+
+        assert!(config.write_report);
+        assert!(config.extract_videos);
+        assert!(config.fallback_by_time);
+        clean_up(&root);
+    }
+
+    /// 对应 fixtures/config.json `falsy_non_bool_switches`：空串、`0`、空数组都是假值——
+    /// 不能因为“类型不是 bool”就保留默认的 `true`。
+    #[test]
+    fn test_falsy_non_bool_switches_follow_python_truthiness() {
+        let root = test_temp_dir("falsy_switches");
+        let path = root.join("config.json");
+        write_raw(
+            &path,
+            r#"{"write_report": "", "extract_videos": 0, "fallback_by_time": []}"#,
+        );
+
+        let config = AppConfig::load(Some(&path));
+
+        assert!(!config.write_report);
+        assert!(!config.extract_videos);
+        assert!(!config.fallback_by_time);
+        clean_up(&root);
+    }
+
+    /// 对应 fixtures/config.json `falsy_null_and_float_switches`：`null`、`0.0`、`-0.0` 都是假值。
+    #[test]
+    fn test_null_and_zero_float_switches_are_falsy() {
+        let root = test_temp_dir("null_float_switches");
+        let path = root.join("config.json");
+        write_raw(
+            &path,
+            r#"{"write_report": -0.0, "extract_videos": null, "fallback_by_time": 0.0}"#,
+        );
+
+        let config = AppConfig::load(Some(&path));
+
+        assert!(!config.write_report);
+        assert!(!config.extract_videos);
+        assert!(!config.fallback_by_time);
+        clean_up(&root);
+    }
+
+    /// 对应 fixtures/config.json `truthy_string_number_switches`：字符串 `"0"` 与 `"false"` 都是真值。
+    #[test]
+    fn test_string_zero_and_false_text_are_truthy_switches() {
+        let root = test_temp_dir("string_truthy_switches");
+        let path = root.join("config.json");
+        write_raw(&path, r#"{"extract_videos": "0", "write_report": "false"}"#);
+
+        let config = AppConfig::load(Some(&path));
+
+        assert!(config.extract_videos);
+        assert!(config.write_report);
+        assert!(config.fallback_by_time);
+        clean_up(&root);
+    }
+
+    // ------------------------------------------------ 已登记的 Python 崩溃边界（issue #24）
+
+    /// 非 UTF-8 的 config.json：Python `read_text(encoding="utf-8")` 抛 `UnicodeDecodeError`
+    /// 且不被 `except (OSError, json.JSONDecodeError)` 捕获（崩溃，见 issue #24）。
+    /// Rust 不复制崩溃：警告 + 回退默认。
+    #[test]
+    fn test_non_utf8_config_falls_back_to_defaults_without_panicking() {
+        let root = test_temp_dir("non_utf8");
+        let path = root.join("config.json");
+        fs::write(&path, [b'{', 0xff, 0xfe, b'}']).expect("写非 UTF-8 字节");
+
+        let config = AppConfig::load(Some(&path));
+
+        assert_eq!(config, AppConfig::default());
+        clean_up(&root);
+    }
+
+    /// 字符串字段给了非字符串：Python load 原样保留，随后界面层 `install_theme(123)` /
+    /// `Path(123)` / `geometry(123)` 抛异常（崩溃，见 issue #24）。
+    /// Rust 不复制崩溃：回退该字段默认值并警告。
+    #[test]
+    fn test_non_string_string_fields_fall_back_to_defaults() {
+        let root = test_temp_dir("non_string_fields");
+        let path = root.join("config.json");
+        write_raw(
+            &path,
+            r#"{"appearance": 123, "last_work_dir": 123, "window_geometry": true}"#,
+        );
+
+        let config = AppConfig::load(Some(&path));
+
+        assert_eq!(config.appearance, "light");
+        assert_eq!(config.last_work_dir, "");
+        assert_eq!(config.window_geometry, "");
+        assert!(config.extract_videos);
+        assert!(config.fallback_by_time);
+        assert!(!config.write_report);
         clean_up(&root);
     }
 }

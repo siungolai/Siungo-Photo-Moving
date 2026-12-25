@@ -77,7 +77,7 @@
   ],
   "mapping_cases": [
     {"id": "m1", "file": "csv/unknown_status.csv", "mapping": {"待定": "精修"},
-     "expected_categories": ["精修", ...], "unknown_statuses_after": []}
+     "expected_categories": ["精修", "保留", null, "精修"], "unknown_statuses_after": ["再看看"]}, ...
   ],
   "probable_cases": [{"id": "good", "file": "csv/std.csv", "expected": true}, ...]
 }
@@ -101,13 +101,15 @@
   12. `csv/blank_rows.csv`：有效行之间夹空行。
   13. `csv/header_only.csv`：只有表头 → 报错。
   14. `csv/not_a_list.csv`：`a,b,c` / `1,2,3` → 作为 column_case 报错，同时 probable=false。
-  15. `csv/no_bom_utf8.csv`：无 BOM 的 UTF-8（期望 encoding `"utf-8"`）。
+  15. `csv/no_bom_utf8.csv`：无 BOM 的 UTF-8（期望 encoding `"utf-8-sig"`：编码候选按序探测，`utf-8-sig` 先试且能解无 BOM 的 UTF-8，故命中它而不是 `"utf-8"`）。
   16. `csv/row_too_short.csv`：短行（后面列缺失给空串）+ 空名行（`,保留`、` ,保留`）被跳过。
   17. `csv/substring_header.csv`：`文件名称(必填),选片状态(必填),拍摄日期(可选)`（子串包含匹配）。
   18. `csv/mapping_unknown.csv`：`待定`、` 待定 `、`保留`，供 `mapping_cases` 用。
   19. `csv/extra_columns.csv`：`文件名,状态,乱七八糟`。
   20. `csv/status_variants.csv`：状态列依次 ` KEEP `、`Keep`、`NO`、`×`、`否`、`删除`、`-`、`精修`。
-- `probable_cases` 覆盖：标准清单 true；`csv/not_a_list.csv` false；`csv/header_only.csv` false；
+- `probable_cases` 覆盖（期望取 Python `is_probable_list` 实际输出）：`csv/std.csv` true（标准清单）；
+  `csv/not_a_list.csv` false；**`csv/header_only.csv` true**（只有表头、无有效数据行：`is_probable_list`
+  只看表头列能否认出 name/status，不查数据行，所以与 `column_cases` 里该文件的报错并存）；
   `csv/empty.csv` false；`csv/custom_columns.csv` false（表头认不出 name/status）。
 - 生成脚本直接调用 `parse_list(path, overrides)`、`unknown_statuses`、`apply_status_mapping`、
   `is_probable_list`、`resolve_status`。
@@ -164,51 +166,66 @@
 
 ## 4. `planner.json`
 
+- 该块是 `planner.json` 第 1 个用例 `three_categories_split` 的准确摘录（其余用例以夹具为准）：
+
 ```jsonc
 {
   "cases": [
     {
       "id": "three_categories_split",
       "layout": {"root_name": "某次拍摄", "output_names": null},   // output_names 为 {分类值: 名字} 或 null=默认
-      "files": ["待分类/A1.JPG", "待分类/A1.ARW", ...],            // 在临时工作根下真实创建（空文件即可）
+      "files": ["待分类/A1.JPG", "待分类/A1.ARW", "待分类/A2.JPG", "待分类/A3.JPG", "待分类/A4.JPG"],
       "candidates": [ {stem, files:[{name,path,ext,is_video,mtime_local,mtime_frac,size}]} ],
       "placed": [],
       "csv_candidates": ["选片清单.csv"],
-      "parsed": {"path": "选片清单.csv", "encoding": "utf-8-sig", "delimiter": ",",
-                 "column_map": {"name": "文件名", "status": "状态"},
+      "parsed": {"path": "选片清单.csv", "encoding": "utf-8", "delimiter": ",",
+                 "column_map": {},
                  "rows": [{"line_no": 2, "raw_name": "A1.JPG", "stem": "A1", "status_raw": "精修",
-                           "category": "精修", "shot_time": "", "remark": ""}]},
+                           "category": "精修", "shot_time": "", "remark": ""},
+                          {"line_no": 3, "raw_name": "A2.JPG", "stem": "A2", "status_raw": "保留",
+                           "category": "保留", "shot_time": "", "remark": ""}]},
       "extract_videos": true,
       "fallback_by_time": true,
       "expected_error": null,
       "expected": {
         "work_root": "<ROOT>",
         "list_path": "<ROOT>/选片清单.csv",
-        "actions": [{"stem": "A1", "category": "精修", "source": "待分类/A1.JPG",
-                     "target": "精修/A1.JPG", "size": 4}],
-        "issues": [{"stem": "A1", "outcome": "目标同名，跳过", "path": "待分类/A1.JPG",
-                    "detail": "目标已有同名文件，跳过：<ROOT>/保留/A1.JPG", "line_no": null}],
+        "actions": [{"stem": "A1", "category": "精修", "source": "待分类/A1.ARW",
+                     "target": "精修/A1.ARW", "size": 4},
+                    {"stem": "A1", "category": "精修", "source": "待分类/A1.JPG",
+                     "target": "精修/A1.JPG", "size": 4}, ...],
+        "issues": [],
         "total_files": 5,
         "total_bytes": 20,
-        "counts_by_category": [{"category": "精修", "stems": 1, "files": 2}],
-        "covered_stems": ["A1", "A2"]
+        "counts_by_category": [{"category": "精修", "stems": 1, "files": 2},
+                               {"category": "保留", "stems": 1, "files": 1},
+                               {"category": "不保留", "stems": 2, "files": 2}],
+        "covered_stems": ["A1", "A2", "A3", "A4"]
       }
     }
   ]
 }
 ```
 
+- `issues` 里失败/提示项的形状（如 `target_conflict_skipped`）：
+  `{"stem": "A1", "outcome": "目标同名，跳过", "path": "待分类/A1.JPG", "detail": "目标已有同名文件，跳过：<ROOT>/保留/A1.JPG", "line_no": null}`
+  （`video_row_not_classified` 等提示项的 `path` 是目录相对路径 `"待分类"`；无路径时写 `null`）。
+  `target_conflict_skipped` 还含第二条 `{"stem": "A1", "outcome": "已在目标位置", "path": "保留/A1.JPG", "detail": "已在 保留/，跳过", "line_no": null}`。
 - 生成方式：建临时根 `tempfile.TemporaryDirectory()/layout.root_name`，按 `files` 建空文件；
   用 `layout`、`candidates`、`placed`、`csv_candidates` 手工构造 `ScanResult`（不调 `scan`，mtime 用夹具值），
   由 `parsed` 构造 `ParsedList`（直接取夹具字段，不再重新解析），调 `build_plan(scan_result, parsed, extract_videos=..., fallback_by_time=...)`。
   抛异常时 `expected_error = str(exc)`、`expected = null`。
 - 归一：`expected.actions[].source/target`、`expected.issues[].path` 用相对路径；
-  `expected.issues[].detail` 与 `expected.list_path` 用 `norm()`；`path` 为 None 写 `null`。
+  `expected.issues[].detail`、`expected.list_path`、`expected.work_root` 用 `norm()`（写成 `<ROOT>/…` / `"<ROOT>"`）；
+  `path` 为 None 写 `null`。
+- `parsed.path` 与 `csv_candidates[]` 写**裸相对文件名**（`"选片清单.csv"`，不套 `<ROOT>`；与 `expected.list_path`
+  的 `<ROOT>/选片清单.csv` 不同）；`parsed.encoding` 为生成时给 `ParsedList` 的字段（如 `"utf-8"`），
+  `parsed.column_map` 在夹具里写 `{}`（构造 `ParsedList` 时不放列映射），`rows` 按夹具原样传入。
   `size` 为 AssetFile.size；`line_no` 为 `int | null`。
 - `rows` 的 `category` 写 Python `resolve_status(status_raw)` 的 `.value`（认不出写 null，用于「未识别状态被拒绝」用例）。
 
 用例至少覆盖（对应 `tests/test_planner.py`）：
-`three_categories_split`、`targets_flat_under_root`、`unlisted_media_reject`、`non_media_untouched`（root 下额外放 `SiungoPhotoMoving.exe`/`README.md`/`使用说明.txt`/`config.json`）、
+`three_categories_split`、`targets_flat_under_root`、`unlisted_media_reject`、`non_media_untouched`（root 下额外放 `README.md`/`使用说明.txt`/`config.json` + `待分类/A1.JPG`；**没有** `SiungoPhotoMoving.exe` 诱饵——资产门禁止仓库内出现该扩展名内容）、
 `sidecar_follows_group`（`待分类/A1.JPG` + 根下 `A1.xmp` 同属 candidates 的 A1）、`video_extraction_on`、`video_extraction_off`、
 `video_row_not_classified`（清单里写视频「精修」→ 只进视频 + NOTED 提示）、`target_conflict_skipped`（候选与 `保留/` 各一份）、
 `rerun_idempotent`（`精修/` 下已有 A1.JPG + A1.ARW）、`file_in_wrong_folder_corrected`（`保留/A1.JPG` → 精修）、
@@ -270,8 +287,8 @@
 - 生成方式：按 `planner.json` 同样的方法在临时根构造 `plan`；若 `executed=true` 则调 `execute(plan, cancel_event...)`（`cancel_after` 语义同 executor）。
   `rows = build_rows(plan, result)`、`summary_lines(plan, result)`、`issues_detail_lines(plan)` 全部逐字符串做 `norm()`；
   `write_report(plan, result, root/"golden_report.csv")` 后读回字节、`decode("utf-8")`（保留 `\ufeff`）、再做 `norm()` → `report_csv`。
-- `is_report_file` 覆盖：`整理报告_20260922_120000.csv` true、`..._2.csv` true、`.CSV` true、
-  `选片清单.csv` false、`..txt` false、`我的整理报告_20260922_120000.csv` false。
+- `is_report_file` 覆盖：`整理报告_20260922_120000.csv` true、`整理报告_20260922_120000_2.csv` true、`整理报告_20260922_120000.CSV` true、
+  `选片清单.csv` false、`整理报告_20260922_120000.txt` false、`我的整理报告_20260922_120000.csv` false。
 - 用例：`plan_without_result`（清单 A1 精修 + ZZ 保留，磁盘只有 A1 → 未执行 + 未匹配）、
   `plan_after_execution`（A1 精修，执行后 → 已移动）、`empty_plan_summary`（已就位 → 没有需要搬运的文件）、
   `issues_priority_order`（`待分类/A2.JPG` + `保留/A2.JPG` + `CLIP.MP4`，清单 A2 保留、CLIP 精修 → summary_lines 里「目标同名，跳过」在「提示」前）。
@@ -289,12 +306,26 @@
 ```
 
 - `load_cases` 的 `raw`：写文件前的完整文本（null=文件不存在），以 utf-8 写入临时文件后调 `AppConfig.load(path)`，
-  `expected = config.to_json()`。
-- 覆盖：`missing_file`、`roundtrip`（last_work_dir `W:/某次拍摄`、appearance dark、write_report true、window_geometry `1040x780+10+10`）、
+  `expected` 是 **load 后的生效取值** `_effective_config(config)`：在 `config.to_json()` 基础上把三个布尔开关
+  （`extract_videos` / `fallback_by_time` / `write_report`）按 Python `bool()` 真值归一成 `bool` 其余字段与
+  `to_json()` 相同。原因：Python `load` 是 `cls(**data)`，手改 JSON 里的非布尔值原样保留（`"write_report": "no"`），
+  读取处一律按真值判断；Rust `AppConfig` 字段是 `bool`，按同一真值语义在 load 时归一，所以夹具记归一后的值。
+- 覆盖（`load_cases` 共 14 条）：`missing_file`、`roundtrip`（last_work_dir `W:/某次拍摄`、appearance dark、write_report true、window_geometry `1040x780+10+10`）、
   `broken_json`（`{这不是 JSON`）、`non_object_json`（`["不该是这样"]`）、`unknown_keys_ignored`（`{"appearance": "dark", "上个版本留下的键": 1}`）、
   `output_dir_names_merge`（`{"output_dir_names": {"精修": "01_精修", "保留": ""}}`）、
   `unknown_category_ignored`（`{"output_dir_names": {"上个版本的分类": "X", "精修": "01_精修"}}`）、
   `broken_output_dir_names`（`{"output_dir_names": "坏了"}`）、`empty_object`（`{}`）、
-  `non_string_name_ignored`（`{"output_dir_names": {"精修": 5, "保留": "Keep"}}`）。
+  `non_string_name_ignored`（`{"output_dir_names": {"精修": 5, "保留": "Keep"}}`），
+  以及布尔开关非布尔值的 4 条（期望为真值归一后的 `expected`）：
+  `truthy_non_bool_switches`（`{"write_report": "no", "extract_videos": "false", "fallback_by_time": {"a": 1}}` → 三开关全 true：
+  非空字符串 `"no"` / `"false"` 与非空对象都是真值）、
+  `falsy_non_bool_switches`（`{"write_report": "", "extract_videos": 0, "fallback_by_time": []}` → 全 false）、
+  `falsy_null_and_float_switches`（`{"write_report": -0.0, "extract_videos": null, "fallback_by_time": 0.0}` → 全 false）、
+  `truthy_string_number_switches`（`{"extract_videos": "0", "write_report": "false"}` → 全 true）。
+- **不入夹具的已登记边界（issue #24）**：非 UTF-8 的 `config.json`（Python `read_text` 抛 `UnicodeDecodeError` 崩溃，
+  Rust 警告 + 回退默认）、字符串字段给了非字符串（Python 保留原值并在界面层崩溃，Rust 回退默认 + 警告）、
+  Python 接受的 `NaN`/`Infinity` 字面量（serde_json 拒绝 → 整份回退默认）。这几条由 `crates/core/src/config.rs` 的
+  Rust 单测覆盖（`test_non_utf8_config_falls_back_to_defaults_without_panicking`、`test_non_string_string_fields_fall_back_to_defaults`），
+  不放进夹具作为“Python 期望”。
 - `save_cases`：`config` 是 `to_json()` 形状；生成时用 `AppConfig.load` 或直接构造后 `save(tmp)`，读回文本作为 `expected_text`
   （即 `json.dumps(config.to_json(), ensure_ascii=False, indent=2)`，无末尾换行）。至少 `default_save` 与 `custom_save`（`精修`→`01_精修`、`保留`→`Keep`、last_work_dir 非空）。

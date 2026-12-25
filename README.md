@@ -246,6 +246,27 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m siungo_photo_moving
 ```
 
+Rust 核心规则库 `siungo-core`（阶段 PA，见 `crates/core/` 与 issue #20；Python 实现仍是当前交付物，Rust crate 是逐模块对齐的核心规则库，界面与切换见 #21 / #22）：
+
+```text
+crates/core/
+├─ src/           13 个模块逐模块对齐 Python（errors / domain / layout / paths / config / csv_reader /
+│                 scanner / matcher / planner / executor / reporter / workflow / session）
+├─ fixtures/      Python 参考实现生成的黄金夹具（gen_fixtures.py + 7 个 JSON + csv/，契约见 fixtures/README.md）
+└─ tests/         golden_fixtures.rs：只读夹具，运行时不依赖 Python
+```
+
+```powershell
+# Rust lint（需要稳定版 Rust 工具链 + clippy 组件）
+cargo clippy --workspace --all-targets --locked -- -D warnings
+
+# Rust 测试（模块单测 + 黄金夹具集成测试）
+cargo test --workspace --locked
+
+# 重新生成黄金夹具（需要 Python 参考实现；输出应与仓库内夹具逐字节一致）
+py -3.10 crates/core/fixtures/gen_fixtures.py
+```
+
 ### 打包
 
 ```powershell

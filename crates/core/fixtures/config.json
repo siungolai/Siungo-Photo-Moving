@@ -193,6 +193,78 @@
         },
         "window_geometry": ""
       }
+    },
+    {
+      "id": "truthy_non_bool_switches",
+      "raw": "{\"write_report\": \"no\", \"extract_videos\": \"false\", \"fallback_by_time\": {\"a\": 1}}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": true,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "falsy_non_bool_switches",
+      "raw": "{\"write_report\": \"\", \"extract_videos\": 0, \"fallback_by_time\": []}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": false,
+        "fallback_by_time": false,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "falsy_null_and_float_switches",
+      "raw": "{\"write_report\": -0.0, \"extract_videos\": null, \"fallback_by_time\": 0.0}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": false,
+        "fallback_by_time": false,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
+    },
+    {
+      "id": "truthy_string_number_switches",
+      "raw": "{\"extract_videos\": \"0\", \"write_report\": \"false\"}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": true,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": ""
+      }
     }
   ],
   "save_cases": [

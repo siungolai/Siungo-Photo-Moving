@@ -206,9 +206,8 @@ pub fn build_plan(
         add_stem_actions(
             &mut plan,
             stem,
-            // 临时改坏（PIPE-CI-002 看红）：未列出的素材故意误放进「保留」
-            Category::Keep,
-            &targets[&Category::Keep],
+            Category::Reject,
+            &targets[&Category::Reject],
             groups,
             placed,
             &mut planned,

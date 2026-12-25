@@ -1,5 +1,5 @@
 # L2 门禁工作流（PIPE-CI-001）：同时含 lint 与 test 两类步骤。
-# check-assets（L3，见 #5）与分支保护（L3，见 #5）不在本单范围。
+# 资产门 check-assets 见 #11；分支保护（L3，见 #10）不在本单范围。
 name: ci
 
 on:
@@ -13,6 +13,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Asset gate
+        run: pwsh -NoProfile -File tools/check-assets.ps1 -All
 
       - name: Setup Python
         uses: actions/setup-python@v5

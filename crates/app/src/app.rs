@@ -27,6 +27,18 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 状态归属弹窗里可选的三类（视频不参与人工归类）。
 const CHOICES: [Category; 3] = [Category::Retouch, Category::Keep, Category::Reject];
 
+/// 底部操作栏（状态文字 + 进度条 + 按钮行）在中央布局中预留的高度，
+/// 避免搬运清单表格把状态栏/进度条/操作栏挤出视口。
+const ACTION_BAR_RESERVED_HEIGHT: f32 = 96.0;
+/// 搬运清单表格最小可见高度（表头 + 两行数据），窄窗口下不被压成一条。
+const PLAN_TABLE_MIN_HEIGHT: f32 = 80.0;
+
+/// 计算搬运清单表格允许的最大滚动高度：在视口剩余高度内为底部操作栏预留位置，
+/// 表格内部自行滚动，不再把状态栏/进度条/操作栏挤出窗口。
+fn plan_table_max_height(available_height: f32) -> f32 {
+    (available_height - ACTION_BAR_RESERVED_HEIGHT).max(PLAN_TABLE_MIN_HEIGHT)
+}
+
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
     Plan,
@@ -359,7 +371,9 @@ impl SiungoApp {
         let Some(plan) = &self.snapshot.plan else {
             return;
         };
+        let available_height = ui.available_height();
         egui_extras::TableBuilder::new(ui)
+            .max_scroll_height(plan_table_max_height(available_height))
             .column(egui_extras::Column::auto())
             .column(egui_extras::Column::auto())
             .column(egui_extras::Column::auto())
@@ -795,5 +809,15 @@ mod tests {
         let dialog = MappingDialog::new(vec!["待定".to_string(), "再看看".to_string()]);
         assert_eq!(dialog.selected["待定"], Category::Keep);
         assert_eq!(dialog.selected["再看看"], Category::Keep);
+    }
+
+    #[test]
+    fn plan_table_reserves_action_bar_height() {
+        // 视口剩余高度充足时，表格高度须为底部操作栏预留位置，不超出剩余高度。
+        let tall = plan_table_max_height(600.0);
+        assert!(tall <= 600.0 - ACTION_BAR_RESERVED_HEIGHT + 1.0);
+        // 视口很窄时保底最小可见高度，表格不至于被压成一条。
+        let tiny = plan_table_max_height(20.0);
+        assert_eq!(tiny, PLAN_TABLE_MIN_HEIGHT);
     }
 }

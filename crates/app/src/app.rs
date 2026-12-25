@@ -1,0 +1,799 @@
+//! 桌面界面主体：只画快照、转发动作，规则全部在 `siungo_core`。
+//!
+//! 对齐 Python `app.py` / `theme.py` 的界面行为：工作目录与清单选择、三开关、
+//! 四页签、预览/搬运/取消/导出/打开目录、未识别状态归属弹窗与错误/确认弹窗。
+
+use eframe::egui;
+use egui::{ComboBox, RichText, ScrollArea, TextEdit, Window};
+use siungo_core::config::AppConfig;
+use siungo_core::domain::{Category, path_name};
+use siungo_core::executor::human_size;
+use siungo_core::paths::{executable_dir, path_is_dir};
+use siungo_core::reporter::{issues_detail_lines, summary_lines};
+use siungo_core::session::Snapshot;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::Arc;
+
+use crate::fonts;
+use crate::logging::LogBuffer;
+use crate::palette::Palette;
+use crate::worker::{spawn, UiEvent, WorkerCommand};
+
+const APP_DISPLAY_NAME: &str = "选片整理";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// 状态归属弹窗里可选的三类（视频不参与人工归类）。
+const CHOICES: [Category; 3] = [Category::Retouch, Category::Keep, Category::Reject];
+
+#[derive(PartialEq, Clone, Copy)]
+enum Tab {
+    Plan,
+    Issues,
+    Summary,
+    Log,
+}
+
+struct MappingDialog {
+    unknown: Vec<String>,
+    selected: BTreeMap<String, Category>,
+}
+
+impl MappingDialog {
+    /// 未识别状态默认归到「保留」（对应 Python 默认类别）。
+    fn new(unknown: Vec<String>) -> Self {
+        let selected = unknown
+            .iter()
+            .cloned()
+            .map(|value| (value, Category::Keep))
+            .collect();
+        Self { unknown, selected }
+    }
+}
+
+pub struct SiungoApp {
+    settings: AppConfig,
+    snapshot: Snapshot,
+    tx: Sender<WorkerCommand>,
+    rx: std::sync::mpsc::Receiver<UiEvent>,
+    cancel: Arc<AtomicBool>,
+
+    work_dir_text: String,
+    list_names: Vec<String>,
+    selected_list: String,
+    busy: bool,
+    progress: f32,
+    status_text: String,
+
+    mapping: Option<MappingDialog>,
+    mapping_open: bool,
+    confirm_run: bool,
+    run_question: String,
+    error_open: bool,
+    error_text: String,
+    info_open: bool,
+    info_text: String,
+
+    active_tab: Tab,
+    log_lines: LogBuffer,
+    log_path: Option<PathBuf>,
+    palette: Palette,
+    appearance: String,
+}
+
+pub fn native_options() -> eframe::NativeOptions {
+    let mut builder = egui::ViewportBuilder::default()
+        .with_title(format!("{APP_DISPLAY_NAME} · Siungo Photo Moving v{VERSION}"))
+        .with_inner_size([1040.0f32, 780.0f32])
+        .with_min_inner_size([900.0f32, 660.0f32]);
+    if let Some(icon) = load_icon() {
+        builder = builder.with_icon(Arc::new(icon));
+    }
+    eframe::NativeOptions {
+        viewport: builder,
+        ..Default::default()
+    }
+}
+
+fn load_icon() -> Option<egui::IconData> {
+    let bytes = include_bytes!("../assets/icon.ico");
+    let image = image::load_from_memory(bytes).ok()?;
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(egui::IconData {
+        rgba: rgba.into_raw(),
+        width,
+        height,
+    })
+}
+
+impl SiungoApp {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        log_lines: LogBuffer,
+        log_path: Option<PathBuf>,
+    ) -> Self {
+        let settings = AppConfig::load(None);
+        let appearance = settings.appearance.clone();
+        let system_dark = cc.egui_ctx.system_theme() == Some(egui::Theme::Dark);
+        let palette = Palette::for_appearance(&appearance, system_dark);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = spawn(settings.clone(), cancel.clone());
+
+        let initial_root = settings.last_work_dir.clone();
+        let work_dir_text = if initial_root.is_empty() {
+            executable_dir().display().to_string()
+        } else {
+            initial_root.clone()
+        };
+
+        let app = Self {
+            settings,
+            snapshot: Snapshot {
+                work_root: None,
+                list_path: None,
+                list_options: Vec::new(),
+                status: "先选择工作目录".to_string(),
+                plan: None,
+                result: None,
+                status_mapping: BTreeMap::new(),
+                report_path: None,
+                report_error: String::new(),
+                plan_spent: false,
+            },
+            tx,
+            rx,
+            cancel,
+            work_dir_text,
+            list_names: Vec::new(),
+            selected_list: String::new(),
+            busy: false,
+            progress: 1.0f32,
+            status_text: "先选择工作目录".to_string(),
+            mapping: None,
+            mapping_open: false,
+            confirm_run: false,
+            run_question: String::new(),
+            error_open: false,
+            error_text: String::new(),
+            info_open: false,
+            info_text: String::new(),
+            active_tab: Tab::Plan,
+            log_lines,
+            log_path,
+            palette,
+            appearance,
+        };
+
+        fonts::install(&cc.egui_ctx);
+        cc.egui_ctx.set_visuals(app.palette.visuals());
+
+        if !initial_root.is_empty() && path_is_dir(&initial_root) {
+            let _ = app.tx.send(WorkerCommand::OpenWorkDir(PathBuf::from(initial_root)));
+        }
+        app
+    }
+
+    fn drain_events(&mut self, ctx: &egui::Context) {
+        let mut got = false;
+        while let Ok(event) = self.rx.try_recv() {
+            got = true;
+            self.handle_event(event);
+        }
+        if got {
+            ctx.request_repaint();
+        }
+    }
+
+    fn handle_event(&mut self, event: UiEvent) {
+        match event {
+            UiEvent::Snapshot(snapshot) => {
+                self.busy = false;
+                self.sync_snapshot(*snapshot);
+            }
+            UiEvent::NeedStatusMapping(unknown) => {
+                self.busy = false;
+                self.mapping = Some(MappingDialog::new(unknown));
+                self.mapping_open = true;
+                self.active_tab = Tab::Issues;
+            }
+            UiEvent::Progress(index, total, path) => {
+                self.progress = if total == 0 {
+                    1.0f32
+                } else {
+                    index as f32 / total as f32
+                };
+                self.status_text = format!("正在搬运 {index}/{total}：{}", path_name(&path));
+            }
+            UiEvent::Error(text) => {
+                self.busy = false;
+                self.status_text = "出错了".to_string();
+                self.error_text = text;
+                self.error_open = true;
+                self.active_tab = Tab::Issues;
+            }
+            UiEvent::ReportSaved(target) => {
+                self.info_text = format!("报告已写出：\n{}", target.display());
+                self.info_open = true;
+            }
+        }
+    }
+
+    fn sync_snapshot(&mut self, snapshot: Snapshot) {
+        self.status_text = snapshot.status.clone();
+        self.list_names = snapshot.list_names();
+        let current = snapshot
+            .list_path
+            .as_ref()
+            .map(|path| path_name(path))
+            .unwrap_or_default();
+        self.selected_list = if self.list_names.contains(&current) {
+            current
+        } else {
+            self.list_names.first().cloned().unwrap_or_default()
+        };
+        if let Some(root) = &snapshot.work_root {
+            self.work_dir_text = root.display().to_string();
+        }
+        self.snapshot = snapshot;
+    }
+
+    fn apply_appearance(&mut self, ctx: &egui::Context) {
+        if self.appearance != self.settings.appearance {
+            self.settings.appearance = self.appearance.clone();
+            self.settings.save(None);
+        }
+        let system_dark = ctx.system_theme() == Some(egui::Theme::Dark);
+        self.palette = Palette::for_appearance(&self.appearance, system_dark);
+        ctx.set_visuals(self.palette.visuals());
+    }
+
+    fn render_header(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(RichText::new(APP_DISPLAY_NAME).size(24.0f32).strong());
+                ui.label(
+                    RichText::new("按选片清单，把一次拍摄的素材分到 精修 / 保留 / 不保留")
+                        .color(self.palette.muted),
+                );
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ComboBox::from_id_salt("appearance")
+                    .selected_text(match self.appearance.as_str() {
+                        "dark" => "深色",
+                        "light" => "浅色",
+                        _ => "跟随系统",
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.appearance, "light".to_string(), "浅色");
+                        ui.selectable_value(&mut self.appearance, "dark".to_string(), "深色");
+                        ui.selectable_value(&mut self.appearance, "system".to_string(), "跟随系统");
+                    });
+            });
+        });
+    }
+
+    fn render_settings(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("工作目录");
+                ui.add(TextEdit::singleline(&mut self.work_dir_text).desired_width(420.0f32));
+                if ui.button("选择文件夹…").clicked() {
+                    self.choose_dir();
+                }
+                if ui.button("重新扫描").clicked() {
+                    self.refresh_lists();
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label("选片清单");
+                let combo_text = if self.selected_list.is_empty() {
+                    self.list_names.first().cloned().unwrap_or_default()
+                } else {
+                    self.selected_list.clone()
+                };
+                ComboBox::from_id_salt("list")
+                    .selected_text(combo_text)
+                    .show_ui(ui, |ui| {
+                        for name in &self.list_names {
+                            let name = name.clone();
+                            if ui
+                                .selectable_value(&mut self.selected_list, name.clone(), name.clone())
+                                .clicked()
+                            {
+                                let _ = self.tx.send(WorkerCommand::UseListName(name));
+                            }
+                        }
+                    });
+                if ui.button("浏览…").clicked() {
+                    self.browse_list();
+                }
+            });
+            ui.horizontal(|ui| {
+                let mut extract = self.settings.extract_videos;
+                let mut fallback = self.settings.fallback_by_time;
+                let mut write_report = self.settings.write_report;
+                ui.checkbox(&mut extract, "把视频提取到「视频」文件夹");
+                ui.checkbox(&mut fallback, "文件名对不上时用拍摄时间兜底");
+                ui.checkbox(&mut write_report, "搬运后写出整理报告");
+                if extract != self.settings.extract_videos
+                    || fallback != self.settings.fallback_by_time
+                    || write_report != self.settings.write_report
+                {
+                    self.settings.extract_videos = extract;
+                    self.settings.fallback_by_time = fallback;
+                    self.settings.write_report = write_report;
+                    let _ = self.tx.send(WorkerCommand::SetOptions(
+                        Some(extract),
+                        Some(fallback),
+                        Some(write_report),
+                    ));
+                }
+            });
+        });
+    }
+
+    fn render_tabs(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            for (tab, label) in [
+                (Tab::Plan, "搬运清单"),
+                (Tab::Issues, "需要留意"),
+                (Tab::Summary, "摘要"),
+                (Tab::Log, "日志"),
+            ] {
+                if ui.selectable_label(self.active_tab == tab, label).clicked() {
+                    self.active_tab = tab;
+                }
+            }
+        });
+        match self.active_tab {
+            Tab::Plan => self.render_plan(ui),
+            Tab::Issues => self.render_issues(ui),
+            Tab::Summary => self.render_summary(ui),
+            Tab::Log => self.render_log(ui),
+        }
+    }
+
+    fn render_plan(&self, ui: &mut egui::Ui) {
+        let Some(plan) = &self.snapshot.plan else {
+            return;
+        };
+        egui_extras::TableBuilder::new(ui)
+            .column(egui_extras::Column::auto())
+            .column(egui_extras::Column::auto())
+            .column(egui_extras::Column::auto())
+            .column(egui_extras::Column::remainder())
+            .header(24.0f32, |mut row| {
+                row.col(|ui| {
+                    ui.label("分类");
+                });
+                row.col(|ui| {
+                    ui.label("文件主干");
+                });
+                row.col(|ui| {
+                    ui.label("文件");
+                });
+                row.col(|ui| {
+                    ui.label("去向");
+                });
+            })
+            .body(|mut body| {
+                for action in &plan.actions {
+                    body.row(26.0f32, |mut row| {
+                        row.col(|ui| {
+                            ui.label(
+                                RichText::new(action.category.value())
+                                    .color(self.palette.category_color(action.category)),
+                            );
+                        });
+                        row.col(|ui| {
+                            ui.label(&action.stem);
+                        });
+                        row.col(|ui| {
+                            ui.label(path_name(&action.source));
+                        });
+                        row.col(|ui| {
+                            ui.label(
+                                action.target.parent().map(path_name).unwrap_or_default(),
+                            );
+                        });
+                    });
+                }
+            });
+    }
+
+    fn render_issues(&self, ui: &mut egui::Ui) {
+        if let Some(result) = &self.snapshot.result {
+            if !result.failed.is_empty() {
+                ui.label("以下文件搬运失败，仍留在原处：");
+                for record in &result.failed {
+                    ui.label(format!("  {}｜{}", record.source.display(), record.detail));
+                }
+                return;
+            }
+        }
+        let lines = self
+            .snapshot
+            .plan
+            .as_ref()
+            .map(issues_detail_lines)
+            .unwrap_or_default();
+        if lines.is_empty() {
+            ui.label("没有需要特别留意的事项。");
+        } else {
+            for line in lines {
+                ui.label(line);
+            }
+        }
+    }
+
+    fn render_summary(&self, ui: &mut egui::Ui) {
+        let Some(plan) = &self.snapshot.plan else {
+            return;
+        };
+        let lines = summary_lines(plan, self.snapshot.result.as_ref());
+        for line in &lines {
+            ui.label(line);
+        }
+        if self.snapshot.result.is_some() {
+            if let Some(report) = &self.snapshot.report_path {
+                ui.label(format!("整理报告已写出：{}", report.display()));
+            }
+        } else {
+            ui.label(format!(
+                "预计搬运体积：{}",
+                human_size(plan.total_bytes())
+            ));
+        }
+        if !self.snapshot.report_error.is_empty() {
+            ui.label(format!("整理报告写出失败：{}", self.snapshot.report_error));
+        }
+    }
+
+    fn render_log(&self, ui: &mut egui::Ui) {
+        if let Some(path) = &self.log_path {
+            ui.label(format!("本次运行日志：{}", path.display()));
+        }
+        let lines = self.log_lines.lock().unwrap_or_else(|guard| guard.into_inner());
+        ScrollArea::vertical().show(ui, |ui| {
+            for line in &*lines {
+                ui.monospace(line);
+            }
+        });
+    }
+
+    fn render_action_bar(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0f32);
+        ui.label(RichText::new(&self.status_text).color(self.palette.muted));
+        ui.add(egui::ProgressBar::new(self.progress).show_percentage());
+        ui.horizontal(|ui| {
+            let preview_enabled = !self.busy && self.snapshot.can_preview();
+            if ui
+                .add_enabled(preview_enabled, egui::Button::new("预览"))
+                .clicked()
+            {
+                self.on_preview();
+            }
+            let run_enabled = !self.busy && self.snapshot.can_run();
+            if ui
+                .add_enabled(run_enabled, egui::Button::new("开始搬运"))
+                .clicked()
+            {
+                self.on_run_confirm();
+            }
+            if ui
+                .add_enabled(self.busy, egui::Button::new("取消"))
+                .clicked()
+            {
+                self.cancel.store(true, Ordering::SeqCst);
+                self.status_text = "正在取消……".to_string();
+            }
+            let report_enabled = !self.busy && self.snapshot.can_report();
+            if ui
+                .add_enabled(report_enabled, egui::Button::new("导出报告"))
+                .clicked()
+            {
+                self.on_export_report();
+            }
+            if ui.button("打开工作目录").clicked() {
+                self.open_work_dir();
+            }
+        });
+    }
+
+    fn choose_dir(&mut self) {
+        if self.busy {
+            return;
+        }
+        let initial = if self.work_dir_text.trim().is_empty() {
+            executable_dir()
+        } else {
+            PathBuf::from(&self.work_dir_text)
+        };
+        let picked = rfd::FileDialog::new()
+            .set_title("选择工作目录")
+            .set_directory(&initial)
+            .pick_folder();
+        if let Some(root) = picked {
+            self.work_dir_text = root.display().to_string();
+            self.refresh_lists();
+        }
+    }
+
+    fn refresh_lists(&mut self) {
+        if self.busy {
+            return;
+        }
+        let raw = self.work_dir_text.trim().to_string();
+        if raw.is_empty() {
+            self.status_text = "请先选择工作目录".to_string();
+            return;
+        }
+        let _ = self.tx.send(WorkerCommand::OpenWorkDir(PathBuf::from(raw)));
+    }
+
+    fn browse_list(&mut self) {
+        if self.busy {
+            return;
+        }
+        let initial = self.snapshot.work_root.clone().unwrap_or_else(executable_dir);
+        let picked = rfd::FileDialog::new()
+            .set_title("选择选片清单")
+            .set_directory(&initial)
+            .add_filter("CSV 选片清单", &["csv"])
+            .add_filter("所有文件", &["*"])
+            .pick_file();
+        if let Some(path) = picked {
+            let _ = self.tx.send(WorkerCommand::UseList(path));
+        }
+    }
+
+    fn on_preview(&mut self) {
+        if self.busy {
+            return;
+        }
+        if !self.snapshot.can_preview() {
+            self.info_text = "请先选择工作目录和选片清单。".to_string();
+            self.info_open = true;
+            return;
+        }
+        self.busy = true;
+        self.progress = 0.0f32;
+        self.status_text = "正在扫描并比对清单……".to_string();
+        let _ = self.tx.send(WorkerCommand::Preview);
+    }
+
+    fn on_run_confirm(&mut self) {
+        if self.busy {
+            return;
+        }
+        let Some(plan) = &self.snapshot.plan else {
+            return;
+        };
+        let mut detail = String::new();
+        for (category, (groups, files)) in plan.counts_by_category() {
+            detail.push_str(&format!(
+                "  {}：{} 群 / {} 个文件\n",
+                category.value(),
+                groups,
+                files
+            ));
+        }
+        self.run_question = format!(
+            "即将搬运 {} 个文件：\n{}\n\n文件只搬运、不删除、不覆盖；已就位或重名的会被跳过。\n确定现在执行吗？",
+            plan.total_files(),
+            detail
+        );
+        self.confirm_run = true;
+    }
+
+    fn start_run(&mut self) {
+        self.cancel.store(false, Ordering::SeqCst);
+        self.busy = true;
+        self.progress = 0.0f32;
+        self.status_text = "正在搬运……".to_string();
+        let _ = self.tx.send(WorkerCommand::Run);
+    }
+
+    fn on_export_report(&mut self) {
+        if self.busy {
+            return;
+        }
+        let Some(plan) = &self.snapshot.plan else {
+            return;
+        };
+        let default_stem = plan
+            .list_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("报告");
+        let picked = rfd::FileDialog::new()
+            .set_title("导出整理报告")
+            .set_directory(&plan.work_root)
+            .set_file_name(format!("整理报告_{default_stem}.csv"))
+            .add_filter("CSV 文件", &["csv"])
+            .save_file();
+        if let Some(path) = picked {
+            let _ = self.tx.send(WorkerCommand::ExportReport(Some(path)));
+        }
+    }
+
+    fn open_work_dir(&mut self) {
+        let Some(target) = &self.snapshot.work_root else {
+            self.info_text = "还没有可打开的工作目录。".to_string();
+            self.info_open = true;
+            return;
+        };
+        if !path_is_dir(target) {
+            self.info_text = "还没有可打开的工作目录。".to_string();
+            self.info_open = true;
+            return;
+        }
+        let _ = std::process::Command::new("explorer").arg(target).spawn();
+    }
+
+    fn render_dialogs(&mut self, ctx: &egui::Context) {
+        // 确认执行
+        let mut open = self.confirm_run;
+        let mut close_requested = false;
+        if open {
+            Window::new("确认执行")
+                .open(&mut open)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.label(&self.run_question);
+                    ui.horizontal(|ui| {
+                        if ui.button("取消").clicked() {
+                            close_requested = true;
+                        }
+                        if ui.button("确认并继续").clicked() {
+                            close_requested = true;
+                            self.start_run();
+                        }
+                    });
+                });
+        }
+        if close_requested {
+            open = false;
+        }
+        self.confirm_run = open;
+
+        // 未识别状态归属弹窗：先把弹窗数据取到本地，避免 `self` 同时被多处借用。
+        let mut open = self.mapping_open;
+        let mut close_requested = false;
+        let mut dialog = self.mapping.take();
+        if let Some(dialog) = dialog.as_mut() {
+            Window::new("需要确认状态含义")
+                .open(&mut open)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.label(RichText::new("清单里有程序不认识的状态取值").strong());
+                    ui.label(
+                        RichText::new("请指定它们各属于哪一类，程序不会自己猜。")
+                            .color(self.palette.muted),
+                    );
+                    for value in &dialog.unknown {
+                        ui.horizontal(|ui| {
+                            ui.label(format!("「{}」", value));
+                            let current = dialog.selected[value];
+                            ComboBox::from_id_salt(format!("map-{value}"))
+                                .selected_text(current.value())
+                                .show_ui(ui, |ui| {
+                                    for choice in CHOICES {
+                                        if let Some(category) = dialog.selected.get_mut(value) {
+                                            ui.selectable_value(category, choice, choice.value());
+                                        }
+                                    }
+                                });
+                        });
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("取消").clicked() {
+                            close_requested = true;
+                        }
+                        if ui.button("确认并继续").clicked() {
+                            close_requested = true;
+                            let mapping = dialog.selected.clone();
+                            self.busy = true;
+                            let _ = self
+                                .tx
+                                .send(WorkerCommand::ApplyMappingAndPreview(mapping));
+                        }
+                    });
+                });
+        }
+        if close_requested {
+            open = false;
+        }
+        if open {
+            self.mapping = dialog;
+        }
+        self.mapping_open = open;
+
+        // 错误弹窗
+        let mut open = self.error_open;
+        let mut close_requested = false;
+        if open {
+            Window::new(APP_DISPLAY_NAME)
+                .open(&mut open)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.label(&self.error_text);
+                    ui.horizontal(|ui| {
+                        if ui.button("确定").clicked() {
+                            close_requested = true;
+                        }
+                    });
+                });
+        }
+        if close_requested {
+            open = false;
+        }
+        self.error_open = open;
+
+        // 信息弹窗
+        let mut open = self.info_open;
+        let mut close_requested = false;
+        if open {
+            Window::new(APP_DISPLAY_NAME)
+                .open(&mut open)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.label(&self.info_text);
+                    ui.horizontal(|ui| {
+                        if ui.button("确定").clicked() {
+                            close_requested = true;
+                        }
+                    });
+                });
+        }
+        if close_requested {
+            open = false;
+        }
+        self.info_open = open;
+    }
+}
+
+impl Drop for SiungoApp {
+    fn drop(&mut self) {
+        self.settings.save(None);
+    }
+}
+
+impl eframe::App for SiungoApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.drain_events(ctx);
+        self.apply_appearance(ctx);
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.vertical(|ui| {
+                self.render_header(ui);
+                self.render_settings(ui);
+                self.render_tabs(ui);
+                self.render_action_bar(ui);
+            });
+        });
+        self.render_dialogs(ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::palette::Palette;
+
+    #[test]
+    fn appearance_resolves_light_dark_system() {
+        assert!(Palette::for_appearance("dark", false).dark);
+        assert!(!Palette::for_appearance("light", true).dark);
+        assert!(Palette::for_appearance("system", true).dark);
+        assert!(!Palette::for_appearance("system", false).dark);
+    }
+
+    #[test]
+    fn mapping_dialog_defaults_unknown_to_keep() {
+        let dialog = MappingDialog::new(vec!["待定".to_string(), "再看看".to_string()]);
+        assert_eq!(dialog.selected["待定"], Category::Keep);
+        assert_eq!(dialog.selected["再看看"], Category::Keep);
+    }
+}

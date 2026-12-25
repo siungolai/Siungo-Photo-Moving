@@ -29,6 +29,8 @@ pub enum WorkerCommand {
     Preview,
     /// 先记住未识别状态的归属，再重新出计划。
     ApplyMappingAndPreview(BTreeMap<String, Category>),
+    /// 先记住人工列映射（语义列 → 实际表头名），再重新出计划。
+    ApplyColumnMappingAndPreview(BTreeMap<String, String>),
     /// 真的搬运。
     Run,
     /// 导出整理报告（`None` 走默认路径）。
@@ -42,6 +44,8 @@ pub enum UiEvent {
     Snapshot(Box<Snapshot>),
     /// 出现未识别状态取值，需要人指定归属。
     NeedStatusMapping(Vec<String>),
+    /// 表头无法识别，需要人手工指定列映射（文件名列 / 状态列）。
+    NeedColumnMapping(Vec<String>),
     /// 搬运进度：(已完成, 总数, 当前文件)。
     Progress(usize, usize, PathBuf),
     /// 可预期错误，文案直接给人看。
@@ -90,6 +94,10 @@ pub fn spawn(
                     session.map_statuses(&mapping);
                     preview(&mut session)
                 }
+                WorkerCommand::ApplyColumnMappingAndPreview(overrides) => {
+                    session.set_column_overrides(&overrides);
+                    preview(&mut session)
+                }
                 WorkerCommand::Run => {
                     let progress_tx = tx_ui.clone();
                     let result = session.run(
@@ -123,7 +131,9 @@ fn preview(session: &mut TaskSession) -> UiEvent {
 }
 
 fn classify(err: SiungoError) -> UiEvent {
-    if let Some(unknown) = err.unknown_statuses() {
+    if let Some(headers) = err.column_headers() {
+        UiEvent::NeedColumnMapping(headers.to_vec())
+    } else if let Some(unknown) = err.unknown_statuses() {
         UiEvent::NeedStatusMapping(unknown.to_vec())
     } else {
         UiEvent::Error(err.message())

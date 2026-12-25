@@ -78,6 +78,36 @@ fn sync_last_work_dir(settings: &mut AppConfig, snapshot: &Snapshot) {
     }
 }
 
+/// 表头列映射弹窗：把实际表头指认成文件名列 / 状态列。
+struct ColumnMappingDialog {
+    headers: Vec<String>,
+    name_col: Option<String>,
+    status_col: Option<String>,
+}
+
+impl ColumnMappingDialog {
+    fn new(headers: Vec<String>) -> Self {
+        Self {
+            headers,
+            name_col: None,
+            status_col: None,
+        }
+    }
+
+    /// 两列都选定后给出人工列映射；缺一列返回 `None`（确认按钮随之禁用）。
+    fn to_overrides(&self) -> Option<BTreeMap<String, String>> {
+        match (self.name_col.as_ref(), self.status_col.as_ref()) {
+            (Some(name), Some(status)) => {
+                let mut overrides = BTreeMap::new();
+                overrides.insert("name".to_string(), name.clone());
+                overrides.insert("status".to_string(), status.clone());
+                Some(overrides)
+            }
+            _ => None,
+        }
+    }
+}
+
 pub struct SiungoApp {
     settings: AppConfig,
     snapshot: Snapshot,
@@ -94,6 +124,8 @@ pub struct SiungoApp {
 
     mapping: Option<MappingDialog>,
     mapping_open: bool,
+    column_mapping: Option<ColumnMappingDialog>,
+    column_mapping_open: bool,
     confirm_run: bool,
     run_question: String,
     error_open: bool,
@@ -315,6 +347,7 @@ impl SiungoApp {
                 plan: None,
                 result: None,
                 status_mapping: BTreeMap::new(),
+                column_overrides: BTreeMap::new(),
                 report_path: None,
                 report_error: String::new(),
                 plan_spent: false,
@@ -330,6 +363,8 @@ impl SiungoApp {
             status_text: "先选择工作目录".to_string(),
             mapping: None,
             mapping_open: false,
+            column_mapping: None,
+            column_mapping_open: false,
             confirm_run: false,
             run_question: String::new(),
             error_open: false,
@@ -373,6 +408,12 @@ impl SiungoApp {
                 self.busy = false;
                 self.mapping = Some(MappingDialog::new(unknown));
                 self.mapping_open = true;
+                self.active_tab = Tab::Issues;
+            }
+            UiEvent::NeedColumnMapping(headers) => {
+                self.busy = false;
+                self.column_mapping = Some(ColumnMappingDialog::new(headers));
+                self.column_mapping_open = true;
                 self.active_tab = Tab::Issues;
             }
             UiEvent::Progress(index, total, path) => {
@@ -903,6 +944,80 @@ impl SiungoApp {
         }
         self.mapping_open = open;
 
+        // 列映射弹窗：先把弹窗数据取到本地，避免 `self` 同时被多处借用。
+        let mut open = self.column_mapping_open;
+        let mut close_requested = false;
+        let mut dialog = self.column_mapping.take();
+        if let Some(dialog) = dialog.as_mut() {
+            Window::new("列映射")
+                .open(&mut open)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.label(RichText::new("清单里有程序不认识的表头").strong());
+                    ui.label(
+                        RichText::new("请指定哪一列是文件名、哪一列是状态，程序不会自己猜。")
+                            .color(self.palette.muted),
+                    );
+                    ui.horizontal(|ui| {
+                        ui.label("文件名列");
+                        ComboBox::from_id_salt("column-name")
+                            .selected_text(
+                                dialog.name_col.as_deref().unwrap_or("（未选择）"),
+                            )
+                            .show_ui(ui, |ui| {
+                                for header in &dialog.headers {
+                                    ui.selectable_value(
+                                        &mut dialog.name_col,
+                                        Some(header.clone()),
+                                        header.clone(),
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("状态列");
+                        ComboBox::from_id_salt("column-status")
+                            .selected_text(
+                                dialog.status_col.as_deref().unwrap_or("（未选择）"),
+                            )
+                            .show_ui(ui, |ui| {
+                                for header in &dialog.headers {
+                                    ui.selectable_value(
+                                        &mut dialog.status_col,
+                                        Some(header.clone()),
+                                        header.clone(),
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button("取消").clicked() {
+                            close_requested = true;
+                        }
+                        let confirm_enabled = dialog.to_overrides().is_some();
+                        if ui
+                            .add_enabled(confirm_enabled, egui::Button::new("确认并继续"))
+                            .clicked()
+                        {
+                            close_requested = true;
+                            if let Some(overrides) = dialog.to_overrides() {
+                                self.busy = true;
+                                let _ = self
+                                    .tx
+                                    .send(WorkerCommand::ApplyColumnMappingAndPreview(overrides));
+                            }
+                        }
+                    });
+                });
+        }
+        if close_requested {
+            open = false;
+        }
+        if open {
+            self.column_mapping = dialog;
+        }
+        self.column_mapping_open = open;
+
         // 错误弹窗
         let mut open = self.error_open;
         let mut close_requested = false;
@@ -984,6 +1099,7 @@ mod tests {
             plan: None,
             result: None,
             status_mapping: BTreeMap::new(),
+            column_overrides: BTreeMap::new(),
             report_path: None,
             report_error: String::new(),
             plan_spent: false,
@@ -1145,5 +1261,19 @@ mod tests {
         let again = AppConfig::load(Some(&path));
         assert_eq!(again.last_work_dir, root.display().to_string());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn column_mapping_dialog_requires_both_columns() {
+        let mut dialog = ColumnMappingDialog::new(vec!["照片编号".to_string(), "结论".to_string()]);
+        assert!(dialog.to_overrides().is_none());
+
+        dialog.name_col = Some("照片编号".to_string());
+        assert!(dialog.to_overrides().is_none());
+
+        dialog.status_col = Some("结论".to_string());
+        let overrides = dialog.to_overrides().unwrap();
+        assert_eq!(overrides["name"], "照片编号");
+        assert_eq!(overrides["status"], "结论");
     }
 }

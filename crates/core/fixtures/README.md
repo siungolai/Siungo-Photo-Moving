@@ -322,10 +322,37 @@
   `falsy_non_bool_switches`（`{"write_report": "", "extract_videos": 0, "fallback_by_time": []}` → 全 false）、
   `falsy_null_and_float_switches`（`{"write_report": -0.0, "extract_videos": null, "fallback_by_time": 0.0}` → 全 false）、
   `truthy_string_number_switches`（`{"extract_videos": "0", "write_report": "false"}` → 全 true）。
-- **不入夹具的已登记边界（issue #24）**：非 UTF-8 的 `config.json`（Python `read_text` 抛 `UnicodeDecodeError` 崩溃，
-  Rust 警告 + 回退默认）、字符串字段给了非字符串（Python 保留原值并在界面层崩溃，Rust 回退默认 + 警告）、
-  Python 接受的 `NaN`/`Infinity` 字面量（serde_json 拒绝 → 整份回退默认）。这几条由 `crates/core/src/config.rs` 的
-  Rust 单测覆盖（`test_non_utf8_config_falls_back_to_defaults_without_panicking`、`test_non_string_string_fields_fall_back_to_defaults`），
-  不放进夹具作为“Python 期望”。
+- **不入夹具的已登记边界（issue #24）**：见下文「已接受的等价例外（#24）」小节；这些边界不放进夹具作为“Python 期望”，
+  由 `crates/core/src/config.rs` 的 Rust 单测覆盖。
 - `save_cases`：`config` 是 `to_json()` 形状；生成时用 `AppConfig.load` 或直接构造后 `save(tmp)`，读回文本作为 `expected_text`
   （即 `json.dumps(config.to_json(), ensure_ascii=False, indent=2)`，无末尾换行）。至少 `default_save` 与 `custom_save`（`精修`→`01_精修`、`保留`→`Keep`、last_work_dir 非空）。
+
+### 已接受的等价例外（#24）
+
+以下三类边界是 Python 参考实现（`src/siungo_photo_moving/`）的未捕获异常 / 非标准解析行为。Owner 已在 issue #24 评论
+（2026-12-25T11:04:22Z）决定按**选项 A** 接受 Rust 侧行为为等价例外：Rust 不复制 Python 的崩溃路径，统一
+「不崩溃 + 回退默认 + `warn`」，Python 参考实现本轮不动。登记理由：这些崩溃都只在人手改写入畸形 `config.json` 时才触发，
+复制崩溃路径不带来可用价值。互链：issue #24、PR #23、issue #20 评论
+https://github.com/siungolai/Siungo-Photo-Moving/issues/20#issuecomment-8063030763 。
+
+1. **`config.json` 非 UTF-8 字节**
+   - Python：`AppConfig.load`（`config.py:44-48`）只捕获 `OSError` / `json.JSONDecodeError`；`UnicodeDecodeError` 继承
+     `ValueError`，不在捕获范围内，直接抛出，程序起不来。
+   - Rust 等价例外：读取失败 → `warn` + 回退默认配置（不崩溃）。对应单测
+     `config::tests::test_non_utf8_config_falls_back_to_defaults_without_panicking`。
+
+2. **字符串字段（`appearance` / `last_work_dir` / `window_geometry`）给了非字符串**
+   - Python：`config.py:49-54` 的 `cls(**data)` 原样保留非字符串值，界面层崩溃：`theme.py:377` `install_theme` →
+     `ctk.set_appearance_mode(123)` 抛 `AttributeError: ... has no attribute 'lower'`；`app.py:435-436`
+     `Path(123)` 抛 `TypeError: argument should be a str or an os.PathLike ...`；`app.py:89`
+     `self.geometry(123)` 由 Tk 报错。
+   - Rust 等价例外：该字段回退默认值 + `warn`。对应单测
+     `config::tests::test_non_string_string_fields_fall_back_to_defaults`。
+
+3. **非标准字面量 `NaN` / `Infinity` / `-Infinity`（含溢出为 `inf` 的 `1e400`）**
+   - Python：`json.loads` 默认接受这些字面量并保留（实测 `{"appearance": "dark", "write_report": NaN}` →
+     `appearance='dark'`、`write_report=nan`，为真值）。
+   - Rust 等价例外：`serde_json` 拒绝这些字面量 → 整份配置回退默认（上例会丢 `appearance='dark'`）。影响仅限
+     手改写入非标准字面量的场景。
+
+收敛：PC 阶段 issue #22 移除 Python 实现后，上述 Python 侧行为不再作为对照基准，本例外自然收敛。

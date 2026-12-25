@@ -62,9 +62,9 @@ Python customtkinter 实现（`src/siungo_photo_moving/app.py` 775 行 + `theme.
 
 - 窗口可起：连续 5 次冷启动，`MainWindowTitle` 均为
   `选片整理 · Siungo Photo Moving v0.1.2`，进程 `Responding=True`。
-- 冷启动到主窗口响应：n=5，P50 = 742.8 ms（min 708.4 ms，max 967.8 ms），口径为
+- 冷启动到主窗口响应：n=5，P50 = 769.2 ms（min 753.8 ms，max 1172.1 ms），口径为
   从进程启动到能读到非空窗口标题的毫秒数。
-- 产物体积 n=1：`SiungoPhotoMoving.exe` 15,533,745 字节（约 14.81 MiB）；同目录无
+- 产物体积 n=1：`SiungoPhotoMoving.exe` 15,533,751 字节（约 14.81 MiB）；同目录无
   随附 DLL，导入项全部为 Windows 系统 DLL（含 `OPENGL32.dll`，glow 后端）。
 - 中文渲染 / 系统字体 / 文件对话框：字体链从系统目录加载，缺字体即跳过回退 egui 默认；
   对话框用 `rfd` 调原生目录 / 文件选择器。自动点击受执行环境限制未能逐条回放人工路径，

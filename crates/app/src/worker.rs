@@ -65,10 +65,18 @@ impl Cancel for UiCancel {
     }
 }
 
+/// 把事件发回 UI 后请求一次重绘（issue #35）：worker 侧异步任务完成后唤醒 UI，
+/// 避免事件到达后界面停在 busy 状态，直到用户输入事件才重绘。
+pub(crate) fn send_event(ctx: &egui::Context, tx: &Sender<UiEvent>, event: UiEvent) {
+    let _ = tx.send(event);
+    ctx.request_repaint();
+}
+
 /// 启动 worker 线程，返回命令发送端与事件接收端。
 pub fn spawn(
     settings: AppConfig,
     cancel: Arc<AtomicBool>,
+    ctx: egui::Context,
 ) -> (Sender<WorkerCommand>, Receiver<UiEvent>) {
     let (tx_cmd, rx_cmd) = std::sync::mpsc::channel::<WorkerCommand>();
     let (tx_ui, rx_ui) = std::sync::mpsc::channel::<UiEvent>();
@@ -91,24 +99,29 @@ pub fn spawn(
                 WorkerCommand::SetOptions(extract, fallback, report) => {
                     UiEvent::Snapshot(Box::new(session.set_options(extract, fallback, report)))
                 }
-                WorkerCommand::Preview => preview(&mut session, &tx_ui),
+                WorkerCommand::Preview => preview(&mut session, &ctx, &tx_ui),
                 WorkerCommand::ApplyMappingAndPreview(mapping) => {
                     session.map_statuses(&mapping);
-                    preview(&mut session, &tx_ui)
+                    preview(&mut session, &ctx, &tx_ui)
                 }
                 WorkerCommand::CancelStatusMapping => {
                     UiEvent::Snapshot(Box::new(session.cancel_status_mapping()))
                 }
                 WorkerCommand::ApplyColumnMappingAndPreview(overrides) => {
                     session.set_column_overrides(&overrides);
-                    preview(&mut session, &tx_ui)
+                    preview(&mut session, &ctx, &tx_ui)
                 }
                 WorkerCommand::Run => {
                     let progress_tx = tx_ui.clone();
+                    let progress_ctx = ctx.clone();
                     let result = session.run(
                         Some(&cancel_handle),
                         Some(&mut |index, total, record| {
-                            let _ = progress_tx.send(UiEvent::Progress(index, total, record.source.clone()));
+                            send_event(
+                                &progress_ctx,
+                                &progress_tx,
+                                UiEvent::Progress(index, total, record.source.clone()),
+                            );
                         }),
                     );
                     match result {
@@ -121,19 +134,24 @@ pub fn spawn(
                     Err(err) => UiEvent::Error(err.message()),
                 },
             };
-            let _ = tx_ui.send(event);
+            send_event(&ctx, &tx_ui, event);
         }
     });
 
     (tx_cmd, rx_ui)
 }
 
-fn preview(session: &mut TaskSession, tx_ui: &Sender<UiEvent>) -> UiEvent {
+fn preview(
+    session: &mut TaskSession,
+    ctx: &egui::Context,
+    tx_ui: &Sender<UiEvent>,
+) -> UiEvent {
     match session.preview() {
         Ok(snapshot) => UiEvent::Snapshot(Box::new(snapshot)),
         Err(err) => {
             // 先回传带新状态文案的快照，避免状态栏残留「正在扫描…」；再通知弹窗。
-            let _ = tx_ui.send(UiEvent::Snapshot(Box::new(session.snapshot())));
+            // 快照与后续弹窗事件同样经 helper 发送并请求重绘（issue #35）。
+            send_event(ctx, tx_ui, UiEvent::Snapshot(Box::new(session.snapshot())));
             classify(err)
         }
     }

@@ -27,7 +27,8 @@ pub struct AppConfig {
     /// 分类 -> 输出文件夹名（始终包含四个分类；缺的用默认）。
     pub output_dir_names: BTreeMap<Category, String>,
     pub window_geometry: String,
-    /// 是否自动检查更新（默认开启；见开关登记 #53，到期日 2027-02-24）。
+    /// 是否自动检查更新（默认关闭；无默认开启的实测 EVIDENCE 依据，PIPE-FLAG-001；待 #56 真机 E2E
+    /// 产生 EVIDENCE 行后另单转正为 on；开关引入 issue #53，到期日 2027-02-24）。
     pub auto_update: bool,
 }
 
@@ -41,7 +42,7 @@ impl Default for AppConfig {
             appearance: "light".to_string(),
             output_dir_names: default_output_dir_names(),
             window_geometry: String::new(),
-            auto_update: true,
+            auto_update: false,
         }
     }
 }
@@ -115,13 +116,14 @@ impl AppConfig {
         }
         config.output_dir_names = names_from_json(map.get("output_dir_names"));
         // `auto_update` 是新键，无 Python 真值历史包袱：严格只认 JSON 布尔；
-        // 缺键取默认 true，字符串/数字/null/数组/对象一律警告并回退 true。
+        // 缺键取默认 false（默认关闭，无默认开启 EVIDENCE 依据，PIPE-FLAG-001；待 #56 真机 E2E
+        // 产生 EVIDENCE 行后另单转正为 on；到期日 2027-02-24），字符串/数字/null/数组/对象一律警告并回退 false。
         if let Some(v) = map.get("auto_update") {
             config.auto_update = match v.as_bool() {
                 Some(flag) => flag,
                 None => {
-                    log::warn!("配置里的 auto_update 不是布尔值，改用默认值 true：{v}");
-                    true
+                    log::warn!("配置里的 auto_update 不是布尔值，改用默认值 false：{v}");
+                    false
                 }
             };
         }
@@ -390,16 +392,27 @@ mod tests {
     // ------------------------------------------------ auto_update 开关（#53）
 
     #[test]
-    fn test_auto_update_defaults_to_true() {
+    fn test_auto_update_defaults_to_false() {
         let config = AppConfig::default();
-        assert!(config.auto_update);
+        assert!(!config.auto_update);
     }
 
     #[test]
-    fn test_auto_update_missing_key_falls_back_to_true() {
+    fn test_auto_update_missing_key_falls_back_to_false() {
         let root = test_temp_dir("auto_missing");
         let path = root.join("config.json");
         write_raw(&path, r#"{"appearance": "dark"}"#);
+
+        let config = AppConfig::load(Some(&path));
+        assert!(!config.auto_update);
+        clean_up(&root);
+    }
+
+    #[test]
+    fn test_auto_update_explicit_true_persists() {
+        let root = test_temp_dir("auto_true");
+        let path = root.join("config.json");
+        write_raw(&path, r#"{"auto_update": true}"#);
 
         let config = AppConfig::load(Some(&path));
         assert!(config.auto_update);
@@ -418,12 +431,12 @@ mod tests {
     }
 
     #[test]
-    fn test_auto_update_non_bool_values_fall_back_to_true() {
+    fn test_auto_update_non_bool_values_fall_back_to_false() {
         for raw in [r#""no""#, r#"0"#, r#"null"#, r#"[]"#, r#"{"a": 1}"#] {
             let value: Value = serde_json::from_str(raw).expect("解析测试值");
             let config =
                 AppConfig::from_json_value(&serde_json::json!({ "auto_update": value }));
-            assert!(config.auto_update, "非布尔 {raw} 应回退 true");
+            assert!(!config.auto_update, "非布尔 {raw} 应回退 false");
         }
     }
 
@@ -432,14 +445,14 @@ mod tests {
         let root = test_temp_dir("auto_roundtrip");
         let path = root.join("config.json");
         let config = AppConfig {
-            auto_update: false,
+            auto_update: true,
             ..AppConfig::default()
         };
 
         config.save(Some(&path));
         let again = AppConfig::load(Some(&path));
 
-        assert!(!again.auto_update);
+        assert!(again.auto_update);
         clean_up(&root);
     }
 

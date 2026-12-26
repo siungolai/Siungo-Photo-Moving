@@ -846,15 +846,15 @@ mod tests {
         session.open_work_dir(job.root());
         session.preview().unwrap();
         assert!(session.snapshot().plan.is_some());
-        assert!(session.settings().auto_update);
+        assert!(!session.settings().auto_update);
 
         // 值没变：已算好的预览不作废。
-        let unchanged = session.set_auto_update(true);
+        let unchanged = session.set_auto_update(false);
         assert!(unchanged.plan.is_some());
 
         // 值变了：开关翻转、派生状态作废、提示重新预览。
-        let changed = session.set_auto_update(false);
-        assert!(!session.settings().auto_update);
+        let changed = session.set_auto_update(true);
+        assert!(session.settings().auto_update);
         assert!(changed.plan.is_none());
         assert_eq!(changed.status, STATUS_OPTIONS_CHANGED);
     }

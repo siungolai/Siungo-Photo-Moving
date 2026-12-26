@@ -428,6 +428,11 @@ impl TaskSession {
             if let Err(err) = self.write_report_internal(None) {
                 log::warn!("整理报告写出失败：{}", err.message());
             }
+        } else {
+            // 关闭自动报告：执行前手动导出的报告不反映本轮结果，清空旧路径，
+            // 摘要不再把陈旧文件当作「已写出」的本轮报告。
+            self.report_path = None;
+            self.report_error.clear();
         }
         Ok(self.snapshot())
     }
@@ -460,6 +465,8 @@ impl TaskSession {
                 Ok(target)
             }
             Err(err) => {
+                // 写出失败：旧路径不能继续当作「已写出」，只保留错误提示。
+                self.report_path = None;
                 self.report_error = err.message();
                 Err(err)
             }
@@ -983,6 +990,79 @@ mod tests {
         let target = session.export_report(Some(&job.root().join("报告.csv"))).unwrap();
         assert_eq!(target, job.root().join("报告.csv"));
         assert!(target.exists());
+    }
+
+    // #37：执行前手动导出报告；关闭自动报告后执行，旧报告路径应被清空，
+    // 摘要不再误报「整理报告已写出」，导出文件本身保持执行前快照不改写。
+    #[test]
+    fn test_run_without_auto_report_clears_stale_exported_report_path() {
+        let job = TempJob::new("stale_report_path");
+        job.write_media("A1.JPG", None);
+        job.write_list(&[("A1.JPG", "保留")], "选片清单.csv", None);
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+        session.preview().unwrap();
+
+        let pre = job.root().join("pre.csv");
+        session.export_report(Some(&pre)).unwrap();
+        assert_eq!(session.snapshot().report_path.as_ref(), Some(&pre));
+
+        session.set_options(None, None, Some(false));
+        let snap = session.run(None, None).unwrap();
+
+        assert!(snap.report_path.is_none());
+        assert_eq!(snap.report_error, "");
+        // 执行前导出的文件不被改写，结果列仍是未执行。
+        assert!(pre.exists());
+        let body = fs::read_to_string(&pre).unwrap();
+        assert!(body.contains("未执行"));
+        assert!(!body.contains("已移动"));
+    }
+
+    // #37：未导出且关闭自动报告时，执行后本就没有报告路径（回归守卫）。
+    #[test]
+    fn test_run_without_export_and_without_auto_report_has_no_report_path() {
+        let job = TempJob::new("no_export_no_report");
+        job.write_media("A1.JPG", None);
+        job.write_list(&[("A1.JPG", "保留")], "选片清单.csv", None);
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+        session.preview().unwrap();
+
+        let snap = session.run(None, None).unwrap();
+        assert!(snap.report_path.is_none());
+        assert_eq!(snap.report_error, "");
+    }
+
+    // #37：开启自动报告时，执行后报告路径指向本轮新写出的执行后报告，既有行为不回退。
+    #[test]
+    fn test_run_with_auto_report_writes_fresh_report_after_execution() {
+        let job = TempJob::new("fresh_report_after_run");
+        job.write_media("A1.JPG", None);
+        job.write_list(&[("A1.JPG", "保留")], "选片清单.csv", None);
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+        session.set_options(None, None, Some(true));
+        session.preview().unwrap();
+
+        let pre = job.root().join("pre.csv");
+        session.export_report(Some(&pre)).unwrap();
+        assert_eq!(session.snapshot().report_path.as_ref(), Some(&pre));
+
+        let snap = session.run(None, None).unwrap();
+
+        let fresh = snap.report_path.expect("自动报告路径应存在");
+        assert_ne!(fresh, pre);
+        assert!(fresh.exists());
+        assert_eq!(snap.report_error, "");
+        let body = fs::read_to_string(&fresh).unwrap();
+        assert!(body.contains("已移动"));
+        // 执行前导出的快照文件未被本轮执行改写。
+        let pre_body = fs::read_to_string(&pre).unwrap();
+        assert!(pre_body.contains("未执行"));
     }
 
     // 对应 tests/test_session.py::test_invalidate_clears_the_preview

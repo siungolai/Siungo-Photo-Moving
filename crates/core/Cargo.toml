@@ -18,3 +18,8 @@ log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-normalization = "0.1"
+semver = "1.0"
+sha2 = "0.10"
+# blocking HTTP 客户端；native-tls 在 Windows 走系统 SChannel（schannel），
+# 不在本机 GNU 工具链与 CI MSVC 上编译 ring / aws-lc-rs / OpenSSL。
+ureq = { version = "3.6", default-features = false, features = ["native-tls", "charset"] }

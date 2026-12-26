@@ -32,6 +32,10 @@ const CHOICES: [Category; 3] = [Category::Retouch, Category::Keep, Category::Rej
 const ACTION_BAR_RESERVED_HEIGHT: f32 = 96.0;
 /// 搬运清单表格最小可见高度（表头 + 两行数据），窄窗口下不被压成一条。
 const PLAN_TABLE_MIN_HEIGHT: f32 = 80.0;
+/// 默认内尺寸（启动且无持久化窗口几何时使用）。
+const DEFAULT_INNER_SIZE: [f32; 2] = [1040.0, 780.0];
+/// 最小内尺寸：低于此值的持久化几何视为非法，回退默认。
+const MIN_INNER_SIZE: [f32; 2] = [900.0, 660.0];
 
 /// 计算搬运清单表格允许的最大滚动高度：在视口剩余高度内为底部操作栏预留位置，
 /// 表格内部自行滚动，不再把状态栏/进度条/操作栏挤出窗口。
@@ -95,10 +99,13 @@ pub struct SiungoApp {
 }
 
 pub fn native_options() -> eframe::NativeOptions {
+    // 启动时读取持久化的窗口几何（issue #34）：非法/缺失时回退默认内尺寸。
+    let stored = AppConfig::load(None);
+    let stored_geometry = parse_window_geometry(&stored.window_geometry);
     let mut builder = egui::ViewportBuilder::default()
         .with_title(format!("{APP_DISPLAY_NAME} · Siungo Photo Moving v{VERSION}"))
-        .with_inner_size([1040.0f32, 780.0f32])
-        .with_min_inner_size([900.0f32, 660.0f32]);
+        .with_min_inner_size(MIN_INNER_SIZE);
+    builder = apply_persisted_geometry(builder, stored_geometry.as_ref());
     if let Some(icon) = load_icon() {
         builder = builder.with_icon(Arc::new(icon));
     }
@@ -106,6 +113,154 @@ pub fn native_options() -> eframe::NativeOptions {
         viewport: builder,
         ..Default::default()
     }
+}
+
+/// 持久化到 config.json `window_geometry` 字符串里的窗口几何（不新增配置键、不引第三方库）。
+///
+/// 编码由 [`encode_window_geometry`] 生成、[`parse_window_geometry`] 解析：
+/// `max=0|1`、可选 `inner=WxH`、可选 `pos=X,Y`，段间以 `;` 分隔；
+/// 最大化时省略 `inner` / `pos`，避免把最大化时的屏幕尺寸当成普通窗口大小保存。
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct PersistedGeometry {
+    maximized: bool,
+    inner: Option<(f32, f32)>,
+    pos: Option<(f32, f32)>,
+}
+
+/// 解析一对有限浮点数；非法（非数值 / NaN / 无穷）返回 `None`。
+fn parse_finite_pair(raw: &str, sep: char) -> Option<(f32, f32)> {
+    let (a, b) = raw.split_once(sep)?;
+    let a = a.trim().parse::<f32>().ok()?;
+    let b = b.trim().parse::<f32>().ok()?;
+    if a.is_finite() && b.is_finite() {
+        Some((a, b))
+    } else {
+        None
+    }
+}
+
+/// 解析持久化的窗口几何；空串、格式非法、尺寸低于最小内尺寸或坐标非有限时回退 `None`。
+fn parse_window_geometry(raw: &str) -> Option<PersistedGeometry> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let mut geometry = PersistedGeometry::default();
+    let mut recognized = false;
+    for segment in raw.split(';') {
+        let segment = segment.trim();
+        if segment.is_empty() {
+            continue;
+        }
+        let Some((key, value)) = segment.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        match key {
+            "inner" => {
+                if let Some((w, h)) = parse_finite_pair(value, 'x') {
+                    if w >= MIN_INNER_SIZE[0] && h >= MIN_INNER_SIZE[1] {
+                        geometry.inner = Some((w, h));
+                        recognized = true;
+                    }
+                }
+            }
+            "pos" => {
+                if let Some((x, y)) = parse_finite_pair(value, ',') {
+                    if x >= 0.0 && y >= 0.0 {
+                        geometry.pos = Some((x, y));
+                        recognized = true;
+                    }
+                }
+            }
+            "max" => {
+                geometry.maximized = match value {
+                    "1" => true,
+                    "0" => false,
+                    _ => continue,
+                };
+                recognized = true;
+            }
+            _ => continue,
+        }
+    }
+    if recognized {
+        Some(geometry)
+    } else {
+        None
+    }
+}
+
+/// 把窗口几何编码为 `window_geometry` 字符串；最大化时只保留 `max=1`。
+fn encode_window_geometry(geometry: &PersistedGeometry) -> String {
+    let mut parts = vec![format!("max={}", if geometry.maximized { 1 } else { 0 })];
+    if !geometry.maximized {
+        if let Some((w, h)) = geometry.inner {
+            parts.push(format!("inner={w}x{h}"));
+        }
+        if let Some((x, y)) = geometry.pos {
+            parts.push(format!("pos={x},{y}"));
+        }
+    }
+    parts.join(";")
+}
+
+/// 把持久化几何应用到视口构建器；无持久化几何时回退默认内尺寸。
+fn apply_persisted_geometry(
+    builder: egui::ViewportBuilder,
+    stored: Option<&PersistedGeometry>,
+) -> egui::ViewportBuilder {
+    let Some(stored) = stored else {
+        return builder.with_inner_size(DEFAULT_INNER_SIZE);
+    };
+    if stored.maximized {
+        return builder.with_maximized(true);
+    }
+    let mut builder = builder;
+    if let Some((w, h)) = stored.inner {
+        builder = builder.with_inner_size([w, h]);
+    } else {
+        builder = builder.with_inner_size(DEFAULT_INNER_SIZE);
+    }
+    if let Some((x, y)) = stored.pos {
+        builder = builder.with_position([x, y]);
+    }
+    builder
+}
+
+/// 从 egui 视口信息提取当前几何；最小化 / 全屏 / 几何非法时返回 `None`，本次不回写配置。
+fn geometry_from_viewport(info: &egui::ViewportInfo) -> Option<PersistedGeometry> {
+    if info.minimized.unwrap_or(false) || info.fullscreen.unwrap_or(false) {
+        return None;
+    }
+    if info.maximized.unwrap_or(false) {
+        return Some(PersistedGeometry {
+            maximized: true,
+            inner: None,
+            pos: None,
+        });
+    }
+    let inner = info.inner_rect?;
+    let w = inner.width();
+    let h = inner.height();
+    if !w.is_finite() || !h.is_finite() || w < MIN_INNER_SIZE[0] || h < MIN_INNER_SIZE[1] {
+        return None;
+    }
+    let pos = info.outer_rect.and_then(|outer| {
+        let x = outer.min.x;
+        let y = outer.min.y;
+        if x.is_finite() && y.is_finite() && x >= 0.0 && y >= 0.0 {
+            Some((x, y))
+        } else {
+            None
+        }
+    });
+    Some(PersistedGeometry {
+        maximized: false,
+        inner: Some((w, h)),
+        pos,
+    })
 }
 
 fn load_icon() -> Option<egui::IconData> {
@@ -259,6 +414,18 @@ impl SiungoApp {
         let system_dark = ctx.system_theme() == Some(egui::Theme::Dark);
         self.palette = Palette::for_appearance(&self.appearance, system_dark);
         ctx.set_visuals(self.palette.visuals());
+    }
+
+    /// 把当前视口几何同步到内存中的配置（issue #34）；不在此处落盘，
+    /// 由 `Drop` / 主题切换保存时一并写入最新几何。
+    fn sync_window_geometry(&mut self, ctx: &egui::Context) {
+        let viewport = ctx.input(|input| input.viewport().clone());
+        if let Some(geometry) = geometry_from_viewport(&viewport) {
+            let encoded = encode_window_geometry(&geometry);
+            if encoded != self.settings.window_geometry {
+                self.settings.window_geometry = encoded;
+            }
+        }
     }
 
     fn render_header(&mut self, ui: &mut egui::Ui) {
@@ -779,6 +946,7 @@ impl eframe::App for SiungoApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events(ctx);
         self.apply_appearance(ctx);
+        self.sync_window_geometry(ctx);
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical(|ui| {
                 self.render_header(ui);
@@ -819,5 +987,99 @@ mod tests {
         // 视口很窄时保底最小可见高度，表格不至于被压成一条。
         let tiny = plan_table_max_height(20.0);
         assert_eq!(tiny, PLAN_TABLE_MIN_HEIGHT);
+    }
+
+    // ------------------------------------------------ 窗口几何持久化（issue #34）
+
+    #[test]
+    fn geometry_roundtrip_normal_window() {
+        let stored = PersistedGeometry {
+            maximized: false,
+            inner: Some((1200.0, 900.0)),
+            pos: Some((120.0, 60.0)),
+        };
+        let encoded = encode_window_geometry(&stored);
+        let parsed = parse_window_geometry(&encoded).expect("合法普通窗口几何应可解析");
+        assert_eq!(parsed, stored);
+    }
+
+    #[test]
+    fn geometry_roundtrip_maximized_omits_inner_and_pos() {
+        let stored = PersistedGeometry {
+            maximized: true,
+            inner: None,
+            pos: None,
+        };
+        let encoded = encode_window_geometry(&stored);
+        assert!(!encoded.contains("inner="));
+        assert!(!encoded.contains("pos="));
+        let parsed = parse_window_geometry(&encoded).expect("最大化几何应可解析");
+        assert_eq!(parsed, stored);
+    }
+
+    #[test]
+    fn geometry_invalid_inputs_fall_back_to_none() {
+        for raw in [
+            "",
+            "   ",
+            "garbage",
+            "inner=abcx900",
+            "inner=1200xabc",
+            "inner=1200x900x1",
+            "inner=400x300",      // 低于最小内尺寸 900×660
+            "inner=900x600",      // 高度低于最小内尺寸
+            "inner=NaNx900",
+            "inner=1200xInfinity",
+            "pos=-50x60",
+            "max=3",
+        ] {
+            assert_eq!(parse_window_geometry(raw), None, "非法几何应回退 None：{raw}");
+        }
+    }
+
+    #[test]
+    fn geometry_default_and_partial_normal() {
+        // 只有 maximized=0、无 inner/pos 时，解析为默认普通窗口（回退默认尺寸由 builder 处理）。
+        let parsed = parse_window_geometry("max=0").expect("max=0 可识别");
+        assert!(!parsed.maximized);
+        assert_eq!(parsed.inner, None);
+        assert_eq!(parsed.pos, None);
+    }
+
+    #[test]
+    fn apply_builder_uses_persisted_geometry() {
+        let maximized = egui::ViewportBuilder::default();
+        let maximized = apply_persisted_geometry(
+            maximized,
+            Some(&PersistedGeometry { maximized: true, inner: None, pos: None }),
+        );
+        assert_eq!(maximized.maximized, Some(true));
+
+        let normal = egui::ViewportBuilder::default();
+        let normal = apply_persisted_geometry(
+            normal,
+            Some(&PersistedGeometry { maximized: false, inner: Some((1200.0, 900.0)), pos: Some((120.0, 60.0)) }),
+        );
+        assert_eq!(normal.inner_size, Some(egui::Vec2::new(1200.0, 900.0)));
+        assert_eq!(normal.position, Some(egui::Pos2::new(120.0, 60.0)));
+
+        // 无持久化几何：回退默认内尺寸。
+        let fallback = apply_persisted_geometry(egui::ViewportBuilder::default(), None);
+        assert_eq!(fallback.inner_size, Some(egui::Vec2::new(DEFAULT_INNER_SIZE[0], DEFAULT_INNER_SIZE[1])));
+    }
+
+    #[test]
+    fn viewport_to_geometry_skips_minimized_fullscreen_and_keeps_maximized() {
+        let maximized = egui::ViewportInfo { maximized: Some(true), ..Default::default() };
+        assert_eq!(
+            geometry_from_viewport(&maximized),
+            Some(PersistedGeometry { maximized: true, inner: None, pos: None }),
+        );
+
+        let minimized = egui::ViewportInfo { minimized: Some(true), maximized: Some(true), ..Default::default() };
+        assert_eq!(geometry_from_viewport(&minimized), None);
+
+        let fullscreen = egui::ViewportInfo { fullscreen: Some(true), ..Default::default() };
+        assert_eq!(geometry_from_viewport(&fullscreen), None);
     }
 }

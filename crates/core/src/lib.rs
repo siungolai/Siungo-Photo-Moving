@@ -16,4 +16,5 @@ pub mod planner;
 pub mod reporter;
 pub mod scanner;
 pub mod session;
+pub mod update;
 pub mod workflow;

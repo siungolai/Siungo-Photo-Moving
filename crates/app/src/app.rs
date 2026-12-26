@@ -328,7 +328,7 @@ impl SiungoApp {
         let system_dark = cc.egui_ctx.system_theme() == Some(egui::Theme::Dark);
         let palette = Palette::for_appearance(&appearance, system_dark);
         let cancel = Arc::new(AtomicBool::new(false));
-        let (tx, rx) = spawn(settings.clone(), cancel.clone());
+        let (tx, rx) = spawn(settings.clone(), cancel.clone(), cc.egui_ctx.clone());
 
         let initial_root = settings.last_work_dir.clone();
         let work_dir_text = if initial_root.is_empty() {
@@ -1281,5 +1281,27 @@ mod tests {
         let overrides = dialog.to_overrides().unwrap();
         assert_eq!(overrides["name"], "照片编号");
         assert_eq!(overrides["status"], "结论");
+    }
+
+    // ------------------------------------------------ 后台任务完成后自动刷新（issue #35）
+
+    #[test]
+    fn worker_send_event_requests_repaint_without_user_input() {
+        use crate::worker::{send_event, UiEvent};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let ctx = egui::Context::default();
+        let wakeups = Arc::new(AtomicUsize::new(0));
+        {
+            let wakeups = wakeups.clone();
+            ctx.set_request_repaint_callback(move |_info| {
+                wakeups.fetch_add(1, Ordering::SeqCst);
+            });
+        }
+        let (tx, rx) = std::sync::mpsc::channel::<UiEvent>();
+        send_event(&ctx, &tx, UiEvent::Error("tdd repaint".to_string()));
+        assert!(wakeups.load(Ordering::SeqCst) >= 1);
+        assert!(rx.try_recv().is_ok());
     }
 }

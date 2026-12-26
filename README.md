@@ -46,7 +46,7 @@
 
 ### 版本与发布状态说明
 
-当前 `main` 是用 Rust + eframe/egui 重写的桌面版；工作区版本号仍为 `0.1.2`，**尚未发布新的 Rust 版 Release**。GitHub Releases 里最新的 `v0.1.2` 是旧 Python 参考实现的打包产物（PyInstaller），不能代表当前 Rust 版，请不要据其下载 exe。当前版本需要从源码构建（见下）。
+当前版本为 **v2.0.0**（Rust + eframe/egui 桌面版），已发布 Windows 可执行文件 `SiungoPhotoMoving.exe`，可在 GitHub Releases 页面下载最新 Release `v2.0.0`。Releases 中更早的 `v0.1.x`（如 `v0.1.2`）是旧 Python 参考实现（PyInstaller）的打包产物，与当前 Rust 版不对应，请不要下载旧 `v0.1.x` 的 exe。也可以按下方「从源码构建」自行编译。
 
 ### 从源码构建
 
@@ -301,7 +301,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 产物：`dist\SiungoPhotoMoving.exe`。`build.ps1` 先跑 clippy 与测试，再 `cargo build --release --locked`，把 release exe 复制到 `dist\`；加 `-Clean` 清掉旧产物（target 与 dist），加 `-SkipTests` 跳过 clippy 与测试。
 
-实测 release 产物 `15,563,648` 字节（约 14.84 MiB，2026-12-26 本机 release 构建，n=1，体积仅供参考；不同工具链/平台会有出入）。
+release 产物为单个 `SiungoPhotoMoving.exe`，体积约 15 MiB 上下；具体字节数与 SHA256 以 GitHub Releases 页 `v2.0.0` 资产为准（不同工具链/平台会有出入）。
 
 > 历史 Python 参考实现已于 #22 移除，历史见 git 记录。
 

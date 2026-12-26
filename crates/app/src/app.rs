@@ -406,6 +406,7 @@ impl SiungoApp {
             }
             UiEvent::NeedStatusMapping(unknown) => {
                 self.busy = false;
+                self.progress = 0.0f32;
                 self.mapping = Some(MappingDialog::new(unknown));
                 self.mapping_open = true;
                 self.active_tab = Tab::Issues;
@@ -455,6 +456,10 @@ impl SiungoApp {
             self.work_dir_text = root.display().to_string();
         }
         sync_last_work_dir(&mut self.settings, &snapshot);
+        // 计划与执行结果都已作废时，进度条复位到 0%，不残留搬运中的 100% 误导值（issue #36）。
+        if snapshot.plan.is_none() && snapshot.result.is_none() {
+            self.progress = 0.0f32;
+        }
         self.snapshot = snapshot;
     }
 
@@ -924,6 +929,7 @@ impl SiungoApp {
                     ui.horizontal(|ui| {
                         if ui.button("取消").clicked() {
                             close_requested = true;
+                            let _ = self.tx.send(WorkerCommand::CancelStatusMapping);
                         }
                         if ui.button("确认并继续").clicked() {
                             close_requested = true;

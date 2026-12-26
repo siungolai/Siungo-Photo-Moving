@@ -19,6 +19,13 @@ use crate::workflow::{choose_list, prepare, Task};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// 开关实际变化、作废旧预览后，状态栏提示重新预览（issue #36）。
+pub const STATUS_OPTIONS_CHANGED: &str = "设置已修改，请重新预览";
+/// 预览出现未识别状态、等待人工指定归属时的状态栏提示（issue #36）。
+pub const STATUS_MAPPING_NEEDED: &str = "需要确认状态含义";
+/// 取消「需要确认状态含义」弹窗后的状态栏提示（issue #36）。
+pub const STATUS_MAPPING_CANCELLED: &str = "已取消状态确认，请重新预览";
+
 /// 真实磁盘上的流程动作。测试用替身实现它，不依赖本机环境。
 pub trait Pipeline {
     fn check_root(&self, layout: &WorkLayout) -> Result<(), SiungoError>;
@@ -302,6 +309,7 @@ impl TaskSession {
         if changed {
             self.pipeline.save_config(&self.settings);
             self.clear_derived();
+            self.status = STATUS_OPTIONS_CHANGED.to_string();
         }
         self.snapshot()
     }
@@ -317,14 +325,32 @@ impl TaskSession {
         self.clear_derived();
         let layout = self.settings.layout_for(&work_root);
         let scan_result = self.pipeline.scan(&layout)?;
-        let task = self
+        let task = match self
             .pipeline
-            .prepare(&scan_result, &list_path, &self.status_mapping, &self.column_overrides)?;
+            .prepare(&scan_result, &list_path, &self.status_mapping, &self.column_overrides)
+        {
+            Ok(task) => task,
+            Err(err) => {
+                // 未识别状态等待人工归属：状态栏给明确提示；其它错误透传原始文案。
+                self.status = if err.unknown_statuses().is_some() {
+                    STATUS_MAPPING_NEEDED.to_string()
+                } else {
+                    err.message()
+                };
+                return Err(err);
+            }
+        };
         let options = PlanOptions {
             extract_videos: self.settings.extract_videos,
             fallback_by_time: self.settings.fallback_by_time,
         };
-        let plan = self.pipeline.plan(&task, options)?;
+        let plan = match self.pipeline.plan(&task, options) {
+            Ok(plan) => plan,
+            Err(err) => {
+                self.status = err.message();
+                return Err(err);
+            }
+        };
         let status = if plan.actions.is_empty() {
             "预览完成：没有任何文件需要搬运".to_string()
         } else {
@@ -364,6 +390,14 @@ impl TaskSession {
     pub fn set_column_overrides(&mut self, overrides: &BTreeMap<String, String>) -> Snapshot {
         self.column_overrides = overrides.clone();
         self.clear_derived();
+        self.snapshot()
+    }
+
+    /// 取消「需要确认状态含义」弹窗：不提交任何人工映射，作废旧预览，
+    /// 状态栏给明确的已取消提示（issue #36）。
+    pub fn cancel_status_mapping(&mut self) -> Snapshot {
+        self.clear_derived();
+        self.status = STATUS_MAPPING_CANCELLED.to_string();
         self.snapshot()
     }
 
@@ -746,6 +780,59 @@ mod tests {
         let snap = session.set_options(None, Some(!fall_back), None);
         assert!(snap.plan.is_none());
         assert!(!snap.can_run());
+    }
+
+    // issue #36：开关实际变化作废预览后，状态栏给出「请重新预览」提示，不再残留旧「预览完成：…」
+    #[test]
+    fn test_options_change_invalidates_plan_and_prompts_repreview() {
+        let job = TempJob::new("options_stale_status");
+        job.write_media("A1.JPG", None);
+        job.write_list(&[("A1.JPG", "保留")], "选片清单.csv", None);
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+        let before = session.preview().unwrap();
+        assert!(before.status.starts_with("预览完成："));
+
+        // 值没变：状态文案保持原样，旧预览不作废。
+        let keep = session.settings().extract_videos;
+        let unchanged = session.set_options(Some(keep), None, None);
+        assert!(unchanged.plan.is_some());
+        assert_eq!(unchanged.status, before.status);
+
+        // 值变了：计划作废，状态为新的请重新预览提示。
+        let fall_back = session.settings().fallback_by_time;
+        let changed = session.set_options(None, Some(!fall_back), None);
+        assert!(changed.plan.is_none());
+        assert!(!changed.can_run());
+        assert_eq!(changed.status, STATUS_OPTIONS_CHANGED);
+        assert!(!changed.status.starts_with("预览完成："));
+
+        // 切回原值：仍保持请重新预览提示，不得恢复旧「预览完成：…」。
+        let restored = session.set_options(None, Some(fall_back), None);
+        assert!(restored.plan.is_none());
+        assert_eq!(restored.status, STATUS_OPTIONS_CHANGED);
+    }
+
+    // issue #36：未知状态映射弹窗取消后，状态栏为明确的已取消提示，映射不被提交、旧计划不展示。
+    #[test]
+    fn test_cancel_status_mapping_leaves_clear_prompt_and_no_plan() {
+        let job = TempJob::new("mapping_cancel");
+        job.write_media("A1.JPG", None);
+        job.write_list(&[("A1.JPG", "待定")], "选片清单.csv", None);
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+
+        let err = session.preview().unwrap_err();
+        assert!(err.unknown_statuses().is_some());
+        // 等待人工指定归属时，状态栏给出明确提示，不停留在扫描中。
+        assert_eq!(session.snapshot().status, STATUS_MAPPING_NEEDED);
+
+        let snap = session.cancel_status_mapping();
+        assert!(snap.plan.is_none());
+        assert!(snap.status_mapping.is_empty());
+        assert_eq!(snap.status, STATUS_MAPPING_CANCELLED);
     }
 
     // 对应 tests/test_session.py::test_preview_needs_a_work_dir_and_a_list

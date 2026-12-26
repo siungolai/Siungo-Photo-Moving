@@ -314,6 +314,20 @@ impl TaskSession {
         self.snapshot()
     }
 
+    /// 切换自动更新开关；值变化时更新内存副本并落盘，供 app 同步 worker 持有的配置副本。
+    ///
+    /// 与 [`set_options`](Self::set_options) 同口径：值没变不写盘、不作废预览；
+    /// 变了才保存设置并清掉派生状态。
+    pub fn set_auto_update(&mut self, value: bool) -> Snapshot {
+        if self.settings.auto_update != value {
+            self.settings.auto_update = value;
+            self.pipeline.save_config(&self.settings);
+            self.clear_derived();
+            self.status = STATUS_OPTIONS_CHANGED.to_string();
+        }
+        self.snapshot()
+    }
+
     /// 扫描 + 解析 + 出计划（不创建目录、不搬文件）。
     pub fn preview(&mut self) -> Result<Snapshot, SiungoError> {
         let (Some(work_root), Some(list_path)) = (self.work_root.clone(), self.list_path.clone())
@@ -819,6 +833,30 @@ mod tests {
         let restored = session.set_options(None, Some(fall_back), None);
         assert!(restored.plan.is_none());
         assert_eq!(restored.status, STATUS_OPTIONS_CHANGED);
+    }
+
+    // #53：set_auto_update 更新内存配置副本；值变化时落盘并作废预览，没变不动作。
+    #[test]
+    fn test_set_auto_update_updates_setting_and_invalidates_when_changed() {
+        let job = TempJob::new("auto_update");
+        job.write_media("A1.JPG", None);
+        job.write_list(&[("A1.JPG", "保留")], "选片清单.csv", None);
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+        session.preview().unwrap();
+        assert!(session.snapshot().plan.is_some());
+        assert!(session.settings().auto_update);
+
+        // 值没变：已算好的预览不作废。
+        let unchanged = session.set_auto_update(true);
+        assert!(unchanged.plan.is_some());
+
+        // 值变了：开关翻转、派生状态作废、提示重新预览。
+        let changed = session.set_auto_update(false);
+        assert!(!session.settings().auto_update);
+        assert!(changed.plan.is_none());
+        assert_eq!(changed.status, STATUS_OPTIONS_CHANGED);
     }
 
     // issue #36：未知状态映射弹窗取消后，状态栏为明确的已取消提示，映射不被提交、旧计划不展示。

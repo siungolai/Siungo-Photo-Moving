@@ -12,7 +12,7 @@
       "视频": "视频"
     },
     "window_geometry": "",
-    "auto_update": true
+    "auto_update": false
   },
   "load_cases": [
     {
@@ -31,7 +31,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -50,7 +50,7 @@
           "视频": "视频"
         },
         "window_geometry": "1040x780+10+10",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -69,7 +69,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -88,7 +88,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -107,7 +107,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -126,7 +126,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -145,7 +145,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -164,7 +164,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -183,7 +183,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -202,7 +202,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -221,7 +221,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -240,7 +240,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -259,7 +259,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -278,7 +278,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -335,7 +335,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -354,7 +354,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -373,7 +373,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -392,7 +392,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     },
     {
@@ -411,7 +411,7 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       }
     }
   ],
@@ -431,9 +431,9 @@
           "视频": "视频"
         },
         "window_geometry": "",
-        "auto_update": true
+        "auto_update": false
       },
-      "expected_text": "{\n  \"last_work_dir\": \"\",\n  \"extract_videos\": true,\n  \"fallback_by_time\": true,\n  \"write_report\": false,\n  \"appearance\": \"light\",\n  \"output_dir_names\": {\n    \"精修\": \"精修\",\n    \"保留\": \"保留\",\n    \"不保留\": \"不保留\",\n    \"视频\": \"视频\"\n  },\n  \"window_geometry\": \"\",\n  \"auto_update\": true\n}"
+      "expected_text": "{\n  \"last_work_dir\": \"\",\n  \"extract_videos\": true,\n  \"fallback_by_time\": true,\n  \"write_report\": false,\n  \"appearance\": \"light\",\n  \"output_dir_names\": {\n    \"精修\": \"精修\",\n    \"保留\": \"保留\",\n    \"不保留\": \"不保留\",\n    \"视频\": \"视频\"\n  },\n  \"window_geometry\": \"\",\n  \"auto_update\": false\n}"
     },
     {
       "id": "custom_save",

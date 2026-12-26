@@ -27,6 +27,8 @@ pub struct AppConfig {
     /// 分类 -> 输出文件夹名（始终包含四个分类；缺的用默认）。
     pub output_dir_names: BTreeMap<Category, String>,
     pub window_geometry: String,
+    /// 是否自动检查更新（默认开启；见开关登记 #53，到期日 2027-02-24）。
+    pub auto_update: bool,
 }
 
 impl Default for AppConfig {
@@ -39,6 +41,7 @@ impl Default for AppConfig {
             appearance: "light".to_string(),
             output_dir_names: default_output_dir_names(),
             window_geometry: String::new(),
+            auto_update: true,
         }
     }
 }
@@ -111,6 +114,17 @@ impl AppConfig {
             config.window_geometry = string_or_default(v, "window_geometry", "");
         }
         config.output_dir_names = names_from_json(map.get("output_dir_names"));
+        // `auto_update` 是新键，无 Python 真值历史包袱：严格只认 JSON 布尔；
+        // 缺键取默认 true，字符串/数字/null/数组/对象一律警告并回退 true。
+        if let Some(v) = map.get("auto_update") {
+            config.auto_update = match v.as_bool() {
+                Some(flag) => flag,
+                None => {
+                    log::warn!("配置里的 auto_update 不是布尔值，改用默认值 true：{v}");
+                    true
+                }
+            };
+        }
         config
     }
 
@@ -210,8 +224,8 @@ fn names_from_json(raw: Option<&Value>) -> BTreeMap<Category, String> {
 
 impl Serialize for AppConfig {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        // 字段顺序与 Python `dataclasses.asdict` 一致：last_work_dir → … → window_geometry。
-        let mut state = serializer.serialize_struct("AppConfig", 7)?;
+        // 字段顺序与 Python `dataclasses.asdict` 一致：last_work_dir → … → window_geometry → auto_update。
+        let mut state = serializer.serialize_struct("AppConfig", 8)?;
         state.serialize_field("last_work_dir", &self.last_work_dir)?;
         state.serialize_field("extract_videos", &self.extract_videos)?;
         state.serialize_field("fallback_by_time", &self.fallback_by_time)?;
@@ -219,6 +233,7 @@ impl Serialize for AppConfig {
         state.serialize_field("appearance", &self.appearance)?;
         state.serialize_field("output_dir_names", &self.output_dir_names)?;
         state.serialize_field("window_geometry", &self.window_geometry)?;
+        state.serialize_field("auto_update", &self.auto_update)?;
         state.end()
     }
 }
@@ -369,6 +384,62 @@ mod tests {
         let config = AppConfig::load(Some(&path));
 
         assert_eq!(config.output_dir_names[&Category::Retouch], "精修");
+        clean_up(&root);
+    }
+
+    // ------------------------------------------------ auto_update 开关（#53）
+
+    #[test]
+    fn test_auto_update_defaults_to_true() {
+        let config = AppConfig::default();
+        assert!(config.auto_update);
+    }
+
+    #[test]
+    fn test_auto_update_missing_key_falls_back_to_true() {
+        let root = test_temp_dir("auto_missing");
+        let path = root.join("config.json");
+        write_raw(&path, r#"{"appearance": "dark"}"#);
+
+        let config = AppConfig::load(Some(&path));
+        assert!(config.auto_update);
+        clean_up(&root);
+    }
+
+    #[test]
+    fn test_auto_update_explicit_false_persists() {
+        let root = test_temp_dir("auto_false");
+        let path = root.join("config.json");
+        write_raw(&path, r#"{"auto_update": false}"#);
+
+        let config = AppConfig::load(Some(&path));
+        assert!(!config.auto_update);
+        clean_up(&root);
+    }
+
+    #[test]
+    fn test_auto_update_non_bool_values_fall_back_to_true() {
+        for raw in [r#""no""#, r#"0"#, r#"null"#, r#"[]"#, r#"{"a": 1}"#] {
+            let value: Value = serde_json::from_str(raw).expect("解析测试值");
+            let config =
+                AppConfig::from_json_value(&serde_json::json!({ "auto_update": value }));
+            assert!(config.auto_update, "非布尔 {raw} 应回退 true");
+        }
+    }
+
+    #[test]
+    fn test_auto_update_survives_roundtrip() {
+        let root = test_temp_dir("auto_roundtrip");
+        let path = root.join("config.json");
+        let config = AppConfig {
+            auto_update: false,
+            ..AppConfig::default()
+        };
+
+        config.save(Some(&path));
+        let again = AppConfig::load(Some(&path));
+
+        assert!(!again.auto_update);
         clean_up(&root);
     }
 

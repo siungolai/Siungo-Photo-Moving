@@ -11,7 +11,8 @@
       "不保留": "不保留",
       "视频": "视频"
     },
-    "window_geometry": ""
+    "window_geometry": "",
+    "auto_update": true
   },
   "load_cases": [
     {
@@ -29,7 +30,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -47,7 +49,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": "1040x780+10+10"
+        "window_geometry": "1040x780+10+10",
+        "auto_update": true
       }
     },
     {
@@ -65,7 +68,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -83,7 +87,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -101,7 +106,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -119,7 +125,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -137,7 +144,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -155,7 +163,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -173,7 +182,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -191,7 +201,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -209,7 +220,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -227,7 +239,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -245,7 +258,8 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       }
     },
     {
@@ -263,7 +277,141 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
+      }
+    },
+    {
+      "id": "auto_update_true",
+      "raw": "{\"auto_update\": true}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": "",
+        "auto_update": true
+      }
+    },
+    {
+      "id": "auto_update_false",
+      "raw": "{\"auto_update\": false}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": "",
+        "auto_update": false
+      }
+    },
+    {
+      "id": "auto_update_non_bool_string",
+      "raw": "{\"auto_update\": \"no\"}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": "",
+        "auto_update": true
+      }
+    },
+    {
+      "id": "auto_update_non_bool_number",
+      "raw": "{\"auto_update\": 0}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": "",
+        "auto_update": true
+      }
+    },
+    {
+      "id": "auto_update_non_bool_null",
+      "raw": "{\"auto_update\": null}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": "",
+        "auto_update": true
+      }
+    },
+    {
+      "id": "auto_update_non_bool_array",
+      "raw": "{\"auto_update\": []}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": "",
+        "auto_update": true
+      }
+    },
+    {
+      "id": "auto_update_non_bool_object",
+      "raw": "{\"auto_update\": {\"a\": 1}}",
+      "expected": {
+        "last_work_dir": "",
+        "extract_videos": true,
+        "fallback_by_time": true,
+        "write_report": false,
+        "appearance": "light",
+        "output_dir_names": {
+          "精修": "精修",
+          "保留": "保留",
+          "不保留": "不保留",
+          "视频": "视频"
+        },
+        "window_geometry": "",
+        "auto_update": true
       }
     }
   ],
@@ -282,9 +430,10 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       },
-      "expected_text": "{\n  \"last_work_dir\": \"\",\n  \"extract_videos\": true,\n  \"fallback_by_time\": true,\n  \"write_report\": false,\n  \"appearance\": \"light\",\n  \"output_dir_names\": {\n    \"精修\": \"精修\",\n    \"保留\": \"保留\",\n    \"不保留\": \"不保留\",\n    \"视频\": \"视频\"\n  },\n  \"window_geometry\": \"\"\n}"
+      "expected_text": "{\n  \"last_work_dir\": \"\",\n  \"extract_videos\": true,\n  \"fallback_by_time\": true,\n  \"write_report\": false,\n  \"appearance\": \"light\",\n  \"output_dir_names\": {\n    \"精修\": \"精修\",\n    \"保留\": \"保留\",\n    \"不保留\": \"不保留\",\n    \"视频\": \"视频\"\n  },\n  \"window_geometry\": \"\",\n  \"auto_update\": true\n}"
     },
     {
       "id": "custom_save",
@@ -300,9 +449,10 @@
           "不保留": "不保留",
           "视频": "视频"
         },
-        "window_geometry": ""
+        "window_geometry": "",
+        "auto_update": true
       },
-      "expected_text": "{\n  \"last_work_dir\": \"W:/某次拍摄\",\n  \"extract_videos\": true,\n  \"fallback_by_time\": true,\n  \"write_report\": false,\n  \"appearance\": \"light\",\n  \"output_dir_names\": {\n    \"精修\": \"01_精修\",\n    \"保留\": \"Keep\",\n    \"不保留\": \"不保留\",\n    \"视频\": \"视频\"\n  },\n  \"window_geometry\": \"\"\n}"
+      "expected_text": "{\n  \"last_work_dir\": \"W:/某次拍摄\",\n  \"extract_videos\": true,\n  \"fallback_by_time\": true,\n  \"write_report\": false,\n  \"appearance\": \"light\",\n  \"output_dir_names\": {\n    \"精修\": \"01_精修\",\n    \"保留\": \"Keep\",\n    \"不保留\": \"不保留\",\n    \"视频\": \"视频\"\n  },\n  \"window_geometry\": \"\",\n  \"auto_update\": true\n}"
     }
   ]
 }

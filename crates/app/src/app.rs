@@ -11,15 +11,18 @@ use siungo_core::executor::human_size;
 use siungo_core::paths::{executable_dir, path_is_dir};
 use siungo_core::reporter::{issues_detail_lines, summary_lines};
 use siungo_core::session::Snapshot;
+use siungo_core::update::UpdateInfo;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::fonts;
 use crate::logging::LogBuffer;
 use crate::palette::Palette;
+use crate::update_ui::{self, launch_helper, prepare_replace, UpdateController, UpdateEvent, UpdateState};
 use crate::worker::{spawn, UiEvent, WorkerCommand};
 
 const APP_DISPLAY_NAME: &str = "选片整理";
@@ -138,6 +141,11 @@ pub struct SiungoApp {
     log_path: Option<PathBuf>,
     palette: Palette,
     appearance: String,
+
+    /// 更新检查 / 下载后台线程与状态机（独立于搬运 worker）。
+    update: UpdateController,
+    /// 独立于搬运 `status_text` 的短暂提示（如「已是最新版本」），到期自动清除。
+    notice: Option<(String, Instant)>,
 }
 
 pub fn native_options() -> eframe::NativeOptions {
@@ -329,6 +337,9 @@ impl SiungoApp {
         let palette = Palette::for_appearance(&appearance, system_dark);
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = spawn(settings.clone(), cancel.clone(), cc.egui_ctx.clone());
+        let mut update = UpdateController::spawn(cc.egui_ctx.clone(), VERSION);
+        // 启动时刻的开关状态作为自动检查判定基线：启动为关的会话，中途改开也不补查。
+        update.startup_auto_update = settings.auto_update;
 
         let initial_root = settings.last_work_dir.clone();
         let work_dir_text = if initial_root.is_empty() {
@@ -376,6 +387,8 @@ impl SiungoApp {
             log_path,
             palette,
             appearance,
+            update,
+            notice: None,
         };
 
         fonts::install(&cc.egui_ctx);
@@ -437,6 +450,94 @@ impl SiungoApp {
                 self.info_open = true;
             }
         }
+    }
+
+    /// 排空更新线程事件；手动检查结果弹窗，自动检查失败仅记日志（issue #54 plan 5）。
+    fn drain_update_events(&mut self, ctx: &egui::Context) {
+        for event in self.update.drain(ctx) {
+            match event {
+                UpdateEvent::UpToDate { manual, latest } => {
+                    if manual {
+                        self.show_notice("已是最新版本");
+                    } else {
+                        log::info!("启动自动检查：已是最新版本（{latest}）");
+                    }
+                }
+                UpdateEvent::Available { manual, .. } => {
+                    if !manual {
+                        log::info!("启动自动检查：发现可用更新");
+                    }
+                }
+                UpdateEvent::DownloadFailed { message, manual } => {
+                    // 失败详情统一由「更新失败」弹窗展示（单一弹窗路径）；
+                    // 自动检查失败状态已在控制器复位 Idle，这里只记日志。
+                    if manual {
+                        log::warn!("手动检查更新失败：{message}");
+                    } else {
+                        log::warn!("启动自动检查失败：{message}");
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// 启动自动检查：仅当启动时 `auto_update == true`、当前仍开启、尚未触发过且已过 3 秒
+    /// 延迟时排程一次；运行期不轮询。启动为关的会话中途改开不补查；触发前被关掉则本次
+    /// 永久取消，后续重开也不补查（下次启动生效）。
+    fn schedule_auto_check(&mut self, ctx: &egui::Context) {
+        if self.update.auto_check_triggered {
+            return;
+        }
+        if !self.update.startup_auto_update {
+            // 启动时开关为关：本次会话不补查。
+            return;
+        }
+        if update_ui::auto_check_canceled(
+            self.update.startup_auto_update,
+            self.settings.auto_update,
+            self.update.auto_check_triggered,
+        ) {
+            // 启动后、触发前被关掉：本次取消，后续重开不补查。
+            self.update.auto_check_triggered = true;
+            return;
+        }
+        let elapsed = self.update.auto_check_elapsed();
+        if update_ui::auto_check_due(self.update.startup_auto_update, self.settings.auto_update, false, elapsed) {
+            self.update.check(false);
+            self.update.auto_check_triggered = true;
+        } else {
+            ctx.request_repaint_after(update_ui::AUTO_CHECK_DELAY.saturating_sub(elapsed));
+        }
+    }
+
+    fn show_notice(&mut self, text: impl Into<String>) {
+        self.notice = Some((text.into(), Instant::now()));
+    }
+
+    /// 到期清除 notice；未到期时按剩余时长调度一次重绘，避免无输入时提示超期停留。
+    fn expire_notice(&mut self, ctx: &egui::Context) {
+        if let Some((_, at)) = &self.notice {
+            let now = Instant::now();
+            if update_ui::notice_expired(*at, now, update_ui::NOTICE_TTL) {
+                self.notice = None;
+            } else if let Some(remaining) = update_ui::notice_remaining(*at, now, update_ui::NOTICE_TTL) {
+                ctx.request_repaint_after(remaining);
+            }
+        }
+    }
+
+    /// 手动检查：已有可用更新缓存直接重开弹窗；否则走 60 秒防抖后发检查命令。
+    fn on_manual_check(&mut self) {
+        if let Some(info) = self.update.cached.clone() {
+            self.update.state = UpdateState::Available(info);
+            return;
+        }
+        let now = Instant::now();
+        if update_ui::within_debounce(self.update.last_check, now, update_ui::MANUAL_DEBOUNCE) {
+            return;
+        }
+        self.update.check(true);
     }
 
     fn sync_snapshot(&mut self, snapshot: Snapshot) {
@@ -550,9 +651,18 @@ impl SiungoApp {
                 let mut extract = self.settings.extract_videos;
                 let mut fallback = self.settings.fallback_by_time;
                 let mut write_report = self.settings.write_report;
+                let mut auto_update = self.settings.auto_update;
                 ui.checkbox(&mut extract, "把视频提取到「视频」文件夹");
                 ui.checkbox(&mut fallback, "文件名对不上时用拍摄时间兜底");
                 ui.checkbox(&mut write_report, "搬运后写出整理报告");
+                ui.checkbox(&mut auto_update, "自动检查更新");
+                let check_enabled = !self.update.is_busy();
+                if ui
+                    .add_enabled(check_enabled, egui::Button::new("检查更新").small())
+                    .clicked()
+                {
+                    self.on_manual_check();
+                }
                 if extract != self.settings.extract_videos
                     || fallback != self.settings.fallback_by_time
                     || write_report != self.settings.write_report
@@ -565,6 +675,11 @@ impl SiungoApp {
                         Some(fallback),
                         Some(write_report),
                     ));
+                }
+                if auto_update != self.settings.auto_update {
+                    self.settings.auto_update = auto_update;
+                    self.settings.save(None);
+                    let _ = self.tx.send(WorkerCommand::SetAutoUpdate(auto_update));
                 }
             });
         });
@@ -703,7 +818,13 @@ impl SiungoApp {
 
     fn render_action_bar(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0f32);
-        ui.label(RichText::new(&self.status_text).color(self.palette.muted));
+        // 短暂 notice（如「已是最新版本」）优先显示，到期后回到搬运状态文案，互不覆盖。
+        let status_label = self
+            .notice
+            .as_ref()
+            .map(|(text, _)| text.as_str())
+            .unwrap_or(self.status_text.as_str());
+        ui.label(RichText::new(status_label).color(self.palette.muted));
         ui.add(egui::ProgressBar::new(self.progress).show_percentage());
         ui.horizontal(|ui| {
             let preview_enabled = !self.busy && self.snapshot.can_preview();
@@ -869,6 +990,169 @@ impl SiungoApp {
             return;
         }
         let _ = std::process::Command::new("explorer").arg(target).spawn();
+    }
+
+    /// 更新弹窗：发现新版本 / 下载进度 / 失败 / 已就绪替换（issue #54 plan 6、7）。
+    fn render_update_dialogs(&mut self, ctx: &egui::Context) {
+        match self.update.state.clone() {
+            UpdateState::Available(info) => self.render_update_available(ctx, info),
+            UpdateState::Downloading {
+                info,
+                received,
+                total,
+            } => self.render_update_downloading(ctx, &info, received, total),
+            UpdateState::Failed {
+                message,
+                cached,
+                manual,
+            } if manual => self.render_update_failed(ctx, &message, cached),
+            UpdateState::Failed { .. } => {}
+            UpdateState::ReadyToInstall {
+                info,
+                downloaded_path,
+            } => self.handle_ready_to_install(ctx, info, downloaded_path),
+            UpdateState::Idle | UpdateState::Checking => {}
+        }
+    }
+
+    fn render_update_available(&mut self, ctx: &egui::Context, info: UpdateInfo) {
+        let mut open = true;
+        let mut close_requested = false;
+        Window::new(format!("发现新版本 v{}", info.version))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.label(
+                    RichText::new(format!("新版本：{}（{}）", info.version, info.tag)).strong(),
+                );
+                ui.add_space(4.0);
+                ScrollArea::vertical()
+                    .max_height(220.0)
+                    .show(ui, |ui| {
+                        ui.label(if info.notes.trim().is_empty() {
+                            "（无更新说明）"
+                        } else {
+                            &info.notes
+                        });
+                    });
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button("稍后").clicked() {
+                        close_requested = true;
+                    }
+                    if ui.button("立即更新").clicked() {
+                        self.update.download(info.clone());
+                    }
+                });
+            });
+        if close_requested {
+            open = false;
+        }
+        if !open {
+            // 稍后关闭不下载；缓存保留，可从「检查更新」按钮重开。
+            self.update.state = UpdateState::Idle;
+        }
+    }
+
+    fn render_update_downloading(
+        &self,
+        ctx: &egui::Context,
+        info: &UpdateInfo,
+        received: u64,
+        total: u64,
+    ) {
+        let ratio = if total > 0 {
+            received as f32 / total as f32
+        } else {
+            0.0
+        };
+        Window::new(format!("正在下载 v{}", info.version))
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.add(egui::ProgressBar::new(ratio).show_percentage());
+                ui.label(format!("{} / {} 字节", received, total));
+                ui.label(
+                    RichText::new("下载完成后自动校验；校验期间请勿关闭程序。")
+                        .color(self.palette.muted),
+                );
+            });
+    }
+
+    fn render_update_failed(
+        &mut self,
+        ctx: &egui::Context,
+        message: &str,
+        cached: Option<UpdateInfo>,
+    ) {
+        let mut open = true;
+        let mut close_requested = false;
+        Window::new("更新失败")
+            .open(&mut open)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                ui.label(message);
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(format!("手动下载：{}", update_ui::RELEASES_URL))
+                        .color(self.palette.muted),
+                );
+                ui.horizontal(|ui| {
+                    if ui.button("关闭").clicked() {
+                        close_requested = true;
+                    }
+                    if cached.is_some() && ui.button("重新检查").clicked() {
+                        self.on_manual_check();
+                    }
+                });
+            });
+        if close_requested {
+            open = false;
+        }
+        if !open {
+            self.update.state = match cached {
+                Some(info) => UpdateState::Available(info),
+                None => UpdateState::Idle,
+            };
+        }
+    }
+
+    /// 已校验下载完成：准备本地替换（清理残留 `.new`、复制资产、写 BOM 脚本、拉起助手），
+    /// 成功后保存配置并关闭视口；目录不可写 / 写 `.new` 失败则在弹窗显示原因、已校验文件
+    /// 绝对路径与 Releases 地址（plan 7）。
+    fn handle_ready_to_install(
+        &mut self,
+        ctx: &egui::Context,
+        info: UpdateInfo,
+        downloaded_path: PathBuf,
+    ) {
+        // 一次性守卫：助手已拉起后，关闭前再渲染一帧也不重复准备 / 拉起。
+        if self.update.install_started {
+            return;
+        }
+        let current_exe = std::env::current_exe()
+            .unwrap_or_else(|_| PathBuf::from("SiungoPhotoMoving.exe"));
+        let failure = |err: String| UpdateState::Failed {
+            message: format!(
+                "{err}\n已校验安装包：{}\n手动下载：{}",
+                downloaded_path.display(),
+                update_ui::RELEASES_URL
+            ),
+            cached: Some(info),
+            manual: true,
+        };
+        match prepare_replace(&current_exe, &downloaded_path) {
+            Ok(script) => match launch_helper(&script) {
+                Ok(()) => {
+                    self.update.mark_install_started();
+                    self.settings.save(None);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                Err(err) => self.update.state = failure(err.to_string()),
+            },
+            Err(err) => self.update.state = failure(err),
+        }
     }
 
     fn render_dialogs(&mut self, ctx: &egui::Context) {
@@ -1065,6 +1349,8 @@ impl SiungoApp {
             open = false;
         }
         self.info_open = open;
+
+        self.render_update_dialogs(ctx);
     }
 }
 
@@ -1077,8 +1363,11 @@ impl Drop for SiungoApp {
 impl eframe::App for SiungoApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events(ctx);
+        self.drain_update_events(ctx);
         self.apply_appearance(ctx);
         self.sync_window_geometry(ctx);
+        self.schedule_auto_check(ctx);
+        self.expire_notice(ctx);
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical(|ui| {
                 self.render_header(ui);
@@ -1303,5 +1592,73 @@ mod tests {
         send_event(&ctx, &tx, UiEvent::Error("tdd repaint".to_string()));
         assert!(wakeups.load(Ordering::SeqCst) >= 1);
         assert!(rx.try_recv().is_ok());
+    }
+
+    // ------------------------------------------------ 自动更新开关同步（issue #54）
+
+    /// 不写真实配置的流水线替身（仅用于让 `set_auto_update` 落盘走临时路径）。
+    struct StubPipeline;
+    impl siungo_core::session::Pipeline for StubPipeline {
+        fn check_root(&self, _: &siungo_core::layout::WorkLayout) -> Result<(), siungo_core::errors::SiungoError> {
+            Err(siungo_core::errors::SiungoError::Other("stub".into()))
+        }
+        fn list_csv(&self, _: &siungo_core::layout::WorkLayout) -> Vec<PathBuf> {
+            Vec::new()
+        }
+        fn scan(&self, _: &siungo_core::layout::WorkLayout) -> Result<siungo_core::layout::ScanResult, siungo_core::errors::SiungoError> {
+            Err(siungo_core::errors::SiungoError::Other("stub".into()))
+        }
+        fn prepare(
+            &self,
+            _: &siungo_core::layout::ScanResult,
+            _: &std::path::Path,
+            _: &BTreeMap<String, siungo_core::domain::Category>,
+            _: &BTreeMap<String, String>,
+        ) -> Result<siungo_core::workflow::Task, siungo_core::errors::SiungoError> {
+            Err(siungo_core::errors::SiungoError::Other("stub".into()))
+        }
+        fn plan(
+            &self,
+            _: &siungo_core::workflow::Task,
+            _: siungo_core::planner::PlanOptions,
+        ) -> Result<siungo_core::domain::MovePlan, siungo_core::errors::SiungoError> {
+            Err(siungo_core::errors::SiungoError::Other("stub".into()))
+        }
+        fn execute(
+            &self,
+            _: &siungo_core::domain::MovePlan,
+            _: Option<&dyn siungo_core::executor::Cancel>,
+            _: Option<&mut siungo_core::executor::ProgressHandler>,
+        ) -> siungo_core::domain::ExecutionResult {
+            siungo_core::domain::ExecutionResult::default()
+        }
+        fn write_report(
+            &self,
+            _: &siungo_core::domain::MovePlan,
+            _: Option<&siungo_core::domain::ExecutionResult>,
+            _: Option<&std::path::Path>,
+        ) -> Result<PathBuf, siungo_core::errors::SiungoError> {
+            Err(siungo_core::errors::SiungoError::Other("stub".into()))
+        }
+        fn save_config(&self, _: &AppConfig) {}
+    }
+
+    /// UI 改开关 → worker 副本经 `set_auto_update` 同步；落盘再读回，值不被旧配置写回（issue #54 plan 8）。
+    #[test]
+    fn auto_update_survives_session_sync_and_reload() {
+        let settings = AppConfig::default();
+        assert!(!settings.auto_update);
+        let mut session = siungo_core::session::TaskSession::with_pipeline(settings, Box::new(StubPipeline));
+
+        let _ = session.set_auto_update(true);
+        assert!(session.settings().auto_update);
+
+        let dir = std::env::temp_dir().join(format!("siungo_app_54_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("config.json");
+        session.settings().save(Some(&path));
+        let again = AppConfig::load(Some(&path));
+        assert!(again.auto_update);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

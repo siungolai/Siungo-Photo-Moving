@@ -7,6 +7,7 @@ mod app;
 mod fonts;
 mod logging;
 mod palette;
+mod update_ui;
 mod worker;
 
 fn main() -> eframe::Result<()> {

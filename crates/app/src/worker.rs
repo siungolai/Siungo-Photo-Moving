@@ -25,6 +25,8 @@ pub enum WorkerCommand {
     UseList(PathBuf),
     /// 三个开关（`None` 表示不改）。
     SetOptions(Option<bool>, Option<bool>, Option<bool>),
+    /// 同步自动检查更新开关到 worker 持有的配置副本（并落盘，避免整份保存写回旧值）。
+    SetAutoUpdate(bool),
     /// 扫描 + 解析 + 出计划。
     Preview,
     /// 先记住未识别状态的归属，再重新出计划。
@@ -98,6 +100,9 @@ pub fn spawn(
                 }
                 WorkerCommand::SetOptions(extract, fallback, report) => {
                     UiEvent::Snapshot(Box::new(session.set_options(extract, fallback, report)))
+                }
+                WorkerCommand::SetAutoUpdate(value) => {
+                    UiEvent::Snapshot(Box::new(session.set_auto_update(value)))
                 }
                 WorkerCommand::Preview => preview(&mut session, &ctx, &tx_ui),
                 WorkerCommand::ApplyMappingAndPreview(mapping) => {

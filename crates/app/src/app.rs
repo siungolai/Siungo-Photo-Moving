@@ -337,7 +337,9 @@ impl SiungoApp {
         let palette = Palette::for_appearance(&appearance, system_dark);
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = spawn(settings.clone(), cancel.clone(), cc.egui_ctx.clone());
-        let update = UpdateController::spawn(cc.egui_ctx.clone(), VERSION);
+        let mut update = UpdateController::spawn(cc.egui_ctx.clone(), VERSION);
+        // 启动时刻的开关状态作为自动检查判定基线：启动为关的会话，中途改开也不补查。
+        update.startup_auto_update = settings.auto_update;
 
         let initial_root = settings.last_work_dir.clone();
         let work_dir_text = if initial_root.is_empty() {
@@ -467,9 +469,10 @@ impl SiungoApp {
                     }
                 }
                 UpdateEvent::DownloadFailed { message, manual } => {
+                    // 失败详情统一由「更新失败」弹窗展示（单一弹窗路径）；
+                    // 自动检查失败状态已在控制器复位 Idle，这里只记日志。
                     if manual {
-                        self.error_text = message;
-                        self.error_open = true;
+                        log::warn!("手动检查更新失败：{message}");
                     } else {
                         log::warn!("启动自动检查失败：{message}");
                     }
@@ -479,14 +482,28 @@ impl SiungoApp {
         }
     }
 
-    /// 启动自动检查：仅当 `auto_update == true`、尚未触发过且已过 3 秒延迟时排程一次；
-    /// 运行期不轮询，会话中途由关改开不立即补查（下次启动生效）。
+    /// 启动自动检查：仅当启动时 `auto_update == true`、当前仍开启、尚未触发过且已过 3 秒
+    /// 延迟时排程一次；运行期不轮询。启动为关的会话中途改开不补查；触发前被关掉则本次
+    /// 永久取消，后续重开也不补查（下次启动生效）。
     fn schedule_auto_check(&mut self, ctx: &egui::Context) {
-        if self.update.auto_check_triggered || !self.settings.auto_update {
+        if self.update.auto_check_triggered {
+            return;
+        }
+        if !self.update.startup_auto_update {
+            // 启动时开关为关：本次会话不补查。
+            return;
+        }
+        if update_ui::auto_check_canceled(
+            self.update.startup_auto_update,
+            self.settings.auto_update,
+            self.update.auto_check_triggered,
+        ) {
+            // 启动后、触发前被关掉：本次取消，后续重开不补查。
+            self.update.auto_check_triggered = true;
             return;
         }
         let elapsed = self.update.auto_check_elapsed();
-        if update_ui::auto_check_due(true, false, elapsed) {
+        if update_ui::auto_check_due(self.update.startup_auto_update, self.settings.auto_update, false, elapsed) {
             self.update.check(false);
             self.update.auto_check_triggered = true;
         } else {
@@ -498,10 +515,14 @@ impl SiungoApp {
         self.notice = Some((text.into(), Instant::now()));
     }
 
-    fn expire_notice(&mut self) {
+    /// 到期清除 notice；未到期时按剩余时长调度一次重绘，避免无输入时提示超期停留。
+    fn expire_notice(&mut self, ctx: &egui::Context) {
         if let Some((_, at)) = &self.notice {
-            if update_ui::notice_expired(*at, Instant::now(), update_ui::NOTICE_TTL) {
+            let now = Instant::now();
+            if update_ui::notice_expired(*at, now, update_ui::NOTICE_TTL) {
                 self.notice = None;
+            } else if let Some(remaining) = update_ui::notice_remaining(*at, now, update_ui::NOTICE_TTL) {
+                ctx.request_repaint_after(remaining);
             }
         }
     }
@@ -980,9 +1001,12 @@ impl SiungoApp {
                 received,
                 total,
             } => self.render_update_downloading(ctx, &info, received, total),
-            UpdateState::Failed { message, cached } => {
-                self.render_update_failed(ctx, &message, cached)
-            }
+            UpdateState::Failed {
+                message,
+                cached,
+                manual,
+            } if manual => self.render_update_failed(ctx, &message, cached),
+            UpdateState::Failed { .. } => {}
             UpdateState::ReadyToInstall {
                 info,
                 downloaded_path,
@@ -1069,6 +1093,11 @@ impl SiungoApp {
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.label(message);
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(format!("手动下载：{}", update_ui::RELEASES_URL))
+                        .color(self.palette.muted),
+                );
                 ui.horizontal(|ui| {
                     if ui.button("关闭").clicked() {
                         close_requested = true;
@@ -1098,6 +1127,10 @@ impl SiungoApp {
         info: UpdateInfo,
         downloaded_path: PathBuf,
     ) {
+        // 一次性守卫：助手已拉起后，关闭前再渲染一帧也不重复准备 / 拉起。
+        if self.update.install_started {
+            return;
+        }
         let current_exe = std::env::current_exe()
             .unwrap_or_else(|_| PathBuf::from("SiungoPhotoMoving.exe"));
         let failure = |err: String| UpdateState::Failed {
@@ -1107,10 +1140,12 @@ impl SiungoApp {
                 update_ui::RELEASES_URL
             ),
             cached: Some(info),
+            manual: true,
         };
         match prepare_replace(&current_exe, &downloaded_path) {
             Ok(script) => match launch_helper(&script) {
                 Ok(()) => {
+                    self.update.mark_install_started();
                     self.settings.save(None);
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -1332,7 +1367,7 @@ impl eframe::App for SiungoApp {
         self.apply_appearance(ctx);
         self.sync_window_geometry(ctx);
         self.schedule_auto_check(ctx);
-        self.expire_notice();
+        self.expire_notice(ctx);
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical(|ui| {
                 self.render_header(ui);

@@ -76,10 +76,12 @@ pub enum UpdateState {
         received: u64,
         total: u64,
     },
-    /// 上一次检查 / 下载失败；`cached` 为此前缓存的可用更新（可重开弹窗）。
+    /// 上一次检查 / 下载失败；`cached` 为此前缓存的可用更新（可重开弹窗）；
+    /// `manual` 标记是否为手动触发（自动检查失败不进入本状态，直接复位 `Idle`）。
     Failed {
         message: String,
         cached: Option<siungo_core::update::UpdateInfo>,
+        manual: bool,
     },
     /// 已校验下载完成，等待 UI 执行替换前准备。
     ReadyToInstall {
@@ -96,9 +98,21 @@ pub fn feed_url_override() -> Option<String> {
     }
 }
 
-/// 启动自动检查是否到期：仅当开关开启、尚未触发过、且已过延迟窗口时为真。
-pub fn auto_check_due(auto_update: bool, triggered: bool, elapsed: Duration) -> bool {
-    auto_update && !triggered && elapsed >= AUTO_CHECK_DELAY
+/// 启动自动检查是否到期：启动时开关开启、当前仍开启、尚未触发过、且已过延迟窗口。
+///
+/// `startup_on` 为启动时刻的开关状态：启动时为关的会话，中途改开也不补查。
+pub fn auto_check_due(
+    startup_on: bool,
+    still_on: bool,
+    triggered: bool,
+    elapsed: Duration,
+) -> bool {
+    startup_on && still_on && !triggered && elapsed >= AUTO_CHECK_DELAY
+}
+
+/// 启动后、触发前被关掉：本次会话永久取消（后续中途重开也不补查）。
+pub fn auto_check_canceled(startup_on: bool, still_on: bool, triggered: bool) -> bool {
+    startup_on && !still_on && !triggered
 }
 
 /// 距上次检查是否仍在防抖窗口内（无历史检查时不防抖）。
@@ -112,6 +126,14 @@ pub fn within_debounce(last: Option<Instant>, now: Instant, window: Duration) ->
 /// 状态栏提示是否已过保留时长。
 pub fn notice_expired(noticed_at: Instant, now: Instant, ttl: Duration) -> bool {
     now.duration_since(noticed_at) >= ttl
+}
+
+/// 状态栏提示距过期还剩多久；已过期返回 `None`（供界面调度到期重绘）。
+pub fn notice_remaining(noticed_at: Instant, now: Instant, ttl: Duration) -> Option<Duration> {
+    match ttl.checked_sub(now.duration_since(noticed_at)) {
+        Some(remaining) if !remaining.is_zero() => Some(remaining),
+        _ => None,
+    }
 }
 
 /// 下载临时目录（`%TEMP%\SiungoPhotoMoving-update`）。
@@ -131,6 +153,10 @@ pub struct UpdateController {
     pub cached: Option<siungo_core::update::UpdateInfo>,
     /// 启动自动检查是否已触发过（运行期不重复排程）。
     pub auto_check_triggered: bool,
+    /// 启动时刻的开关状态：启动为关的会话，中途改开也不补查。
+    pub startup_auto_update: bool,
+    /// 自替换助手是否已拉起：一次性守卫，防止关闭前重复渲染再次准备 / 拉起。
+    pub install_started: bool,
     started: Instant,
 }
 
@@ -181,8 +207,19 @@ impl UpdateController {
             last_check: None,
             cached: None,
             auto_check_triggered: false,
+            startup_auto_update: false,
+            install_started: false,
             started: Instant::now(),
         }
+    }
+
+    /// 标记自替换助手已拉起；已是一次性守卫返回 `false`，本次调用成功返回 `true`。
+    pub fn mark_install_started(&mut self) -> bool {
+        if self.install_started {
+            return false;
+        }
+        self.install_started = true;
+        true
     }
 
     /// 距控制器创建（应用启动）经过的时长。
@@ -251,11 +288,18 @@ impl UpdateController {
                     };
                 }
             }
-            UpdateEvent::DownloadFailed { message, .. } => {
-                self.state = UpdateState::Failed {
-                    message: message.clone(),
-                    cached: self.cached.clone(),
-                };
+            UpdateEvent::DownloadFailed { message, manual } => {
+                if *manual {
+                    // 手动检查 / 下载失败：保留可弹窗的失败态，缓存供重开。
+                    self.state = UpdateState::Failed {
+                        message: message.clone(),
+                        cached: self.cached.clone(),
+                        manual: true,
+                    };
+                } else {
+                    // 启动自动检查失败：只记日志、零弹窗；状态复位空闲（缓存保留）。
+                    self.state = UpdateState::Idle;
+                }
             }
             UpdateEvent::ReadyToInstall { info, downloaded_path } => {
                 self.state = UpdateState::ReadyToInstall {
@@ -394,30 +438,65 @@ mod tests {
         }
     }
 
-    // ---- 启动自动检查判定（issue #54 plan 2） ----
+    /// 用本地 channel 构造控制器（不拉起后台线程、不触网）。
+    fn test_controller() -> UpdateController {
+        let (tx, _rx_cmd) = std::sync::mpsc::channel::<UpdateCommand>();
+        let (_tx_ui, rx_ui) = std::sync::mpsc::channel::<UpdateEvent>();
+        UpdateController {
+            tx,
+            rx: rx_ui,
+            state: UpdateState::Idle,
+            last_check: None,
+            cached: None,
+            auto_check_triggered: false,
+            startup_auto_update: false,
+            install_started: false,
+            started: Instant::now(),
+        }
+    }
+
+    // ---- 启动自动检查判定（issue #54 plan 2；评审 B1/补项 2） ----
 
     #[test]
     fn auto_check_due_when_enabled_not_triggered_after_delay() {
         let elapsed = AUTO_CHECK_DELAY + Duration::from_secs(1);
-        assert!(auto_check_due(true, false, elapsed));
+        assert!(auto_check_due(true, true, false, elapsed));
     }
 
     #[test]
-    fn auto_check_skipped_when_disabled() {
+    fn auto_check_skipped_when_startup_off_even_if_toggled_on() {
+        // 启动时开关为关：会话中途改开也不补查。
         let elapsed = AUTO_CHECK_DELAY + Duration::from_secs(1);
-        assert!(!auto_check_due(false, false, elapsed));
+        assert!(!auto_check_due(false, true, false, elapsed));
+    }
+
+    #[test]
+    fn auto_check_skipped_when_still_off() {
+        let elapsed = AUTO_CHECK_DELAY + Duration::from_secs(1);
+        assert!(!auto_check_due(true, false, false, elapsed));
     }
 
     #[test]
     fn auto_check_skipped_after_triggered() {
         let elapsed = AUTO_CHECK_DELAY + Duration::from_secs(1);
-        assert!(!auto_check_due(true, true, elapsed));
+        assert!(!auto_check_due(true, true, true, elapsed));
     }
 
     #[test]
     fn auto_check_not_due_before_delay() {
         let elapsed = AUTO_CHECK_DELAY - Duration::from_millis(1);
-        assert!(!auto_check_due(true, false, elapsed));
+        assert!(!auto_check_due(true, true, false, elapsed));
+    }
+
+    #[test]
+    fn auto_check_canceled_when_turned_off_before_trigger() {
+        assert!(auto_check_canceled(true, false, false));
+    }
+
+    #[test]
+    fn auto_check_not_canceled_when_startup_off_or_triggered() {
+        assert!(!auto_check_canceled(false, false, false));
+        assert!(!auto_check_canceled(true, false, true));
     }
 
     // ---- 手动防抖（plan 5） ----
@@ -437,7 +516,7 @@ mod tests {
         assert!(!within_debounce(None, now, MANUAL_DEBOUNCE));
     }
 
-    // ---- 状态栏 notice 过期（plan 6） ----
+    // ---- 状态栏 notice 过期与剩余时长（plan 6；补项 4） ----
 
     #[test]
     fn notice_expires_after_ttl() {
@@ -447,20 +526,46 @@ mod tests {
         assert!(notice_expired(now, later, NOTICE_TTL));
     }
 
-    // ---- 状态机迁移（plan 4/6） ----
+    #[test]
+    fn notice_remaining_shrinks_to_none() {
+        let now = Instant::now();
+        let remaining = notice_remaining(now, now, NOTICE_TTL).expect("刚进入应仍有剩余");
+        assert!(remaining <= NOTICE_TTL);
+        let later = now + NOTICE_TTL;
+        assert!(notice_remaining(now, later, NOTICE_TTL).is_none());
+    }
+
+    // ---- 状态机真实入口迁移（plan 4/6；评审补项 5） ----
 
     #[test]
-    fn state_transitions_idle_available_downloading_failed() {
+    fn state_machine_idle_checking_available_downloading_failed() {
         let info = sample_info("2.1.0");
-        let mut state = UpdateState::Available(info.clone());
-        assert!(matches!(state, UpdateState::Available(_)));
+        let mut controller = test_controller();
 
-        state = UpdateState::Downloading {
+        // check 入口 → Checking；Available 事件 → Available。
+        controller.check(true);
+        assert!(matches!(controller.state, UpdateState::Checking));
+        controller.apply_event(&UpdateEvent::Available {
             info: info.clone(),
+            manual: true,
+        });
+        assert!(matches!(controller.state, UpdateState::Available(_)));
+        assert!(controller.cached.is_some());
+
+        // download 入口 → Downloading；Progress 事件更新字节数与总量。
+        controller.download(info.clone());
+        match controller.state {
+            UpdateState::Downloading { received, total, .. } => {
+                assert_eq!(received, 0);
+                assert_eq!(total, 0);
+            }
+            other => panic!("预期 Downloading，得到 {other:?}"),
+        }
+        controller.apply_event(&UpdateEvent::Progress {
             received: 4_000_000,
             total: info.asset_size,
-        };
-        match state {
+        });
+        match controller.state {
             UpdateState::Downloading { received, total, .. } => {
                 assert_eq!(received, 4_000_000);
                 assert_eq!(total, info.asset_size);
@@ -468,34 +573,38 @@ mod tests {
             other => panic!("预期 Downloading，得到 {other:?}"),
         }
 
-        state = UpdateState::Failed {
+        // 手动失败事件 → Failed（带缓存，可弹窗）。
+        controller.apply_event(&UpdateEvent::DownloadFailed {
             message: "下载失败".to_string(),
-            cached: Some(info.clone()),
-        };
-        match state {
-            UpdateState::Failed { message, cached } => {
+            manual: true,
+        });
+        match controller.state {
+            UpdateState::Failed {
+                message,
+                cached,
+                manual,
+            } => {
                 assert_eq!(message, "下载失败");
                 assert!(cached.is_some());
+                assert!(manual);
             }
             other => panic!("预期 Failed，得到 {other:?}"),
         }
     }
 
     #[test]
-    fn state_transition_downloading_to_ready_to_install() {
+    fn state_machine_downloading_ready_to_install() {
         let info = sample_info("2.1.0");
         let downloaded = std::env::temp_dir().join("SiungoPhotoMoving-update").join(ASSET_NAME);
-        let downloading = UpdateState::Downloading {
+        let mut controller = test_controller();
+
+        controller.download(info.clone());
+        assert!(matches!(controller.state, UpdateState::Downloading { .. }));
+        controller.apply_event(&UpdateEvent::ReadyToInstall {
             info: info.clone(),
-            received: info.asset_size,
-            total: info.asset_size,
-        };
-        assert!(matches!(downloading, UpdateState::Downloading { .. }));
-        let state = UpdateState::ReadyToInstall {
-            info,
             downloaded_path: downloaded.clone(),
-        };
-        match state {
+        });
+        match controller.state {
             UpdateState::ReadyToInstall { downloaded_path, .. } => {
                 assert_eq!(downloaded_path, downloaded);
             }
@@ -504,17 +613,33 @@ mod tests {
     }
 
     #[test]
+    fn auto_failure_resets_idle_manual_failure_stays_failed() {
+        let mut controller = test_controller();
+        controller.check(false);
+        assert!(matches!(controller.state, UpdateState::Checking));
+
+        // 自动检查失败：不进入可弹窗的 Failed，复位 Idle（评审 B1）。
+        controller.apply_event(&UpdateEvent::DownloadFailed {
+            message: "网络不可达".to_string(),
+            manual: false,
+        });
+        assert!(matches!(controller.state, UpdateState::Idle));
+
+        // 手动失败：保留 Failed 弹窗态。
+        controller.apply_event(&UpdateEvent::DownloadFailed {
+            message: "网络不可达".to_string(),
+            manual: true,
+        });
+        match controller.state {
+            UpdateState::Failed { manual, .. } => assert!(manual),
+            other => panic!("预期 Failed，得到 {other:?}"),
+        }
+    }
+
+    #[test]
     fn controller_apply_event_progress_updates_downloading() {
         let info = sample_info("2.1.0");
-        let mut controller = UpdateController {
-            tx: std::sync::mpsc::channel().0,
-            rx: std::sync::mpsc::channel().1,
-            state: UpdateState::Idle,
-            last_check: None,
-            cached: None,
-            auto_check_triggered: false,
-            started: Instant::now(),
-        };
+        let mut controller = test_controller();
         controller.apply_event(&UpdateEvent::Available {
             info: info.clone(),
             manual: true,
@@ -531,5 +656,13 @@ mod tests {
             downloaded_path: std::env::temp_dir().join("x.exe"),
         });
         assert!(matches!(controller.state, UpdateState::ReadyToInstall { .. }));
+    }
+
+    #[test]
+    fn install_guard_is_one_shot() {
+        let mut controller = test_controller();
+        assert!(controller.mark_install_started());
+        assert!(!controller.mark_install_started());
+        assert!(controller.install_started);
     }
 }

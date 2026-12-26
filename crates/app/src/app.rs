@@ -68,6 +68,16 @@ impl MappingDialog {
     }
 }
 
+/// 以 worker/会话快照为单一事实源，把有效工作目录回填进配置（issue #33）：
+/// `work_root` 为 `Some` 时同步 `last_work_dir`；为 `None`（目录未打开或打开失败）
+/// 时保留旧值，不把空值写回配置，避免 `apply_appearance` / `Drop` 保存时用陈旧
+/// settings 覆盖 worker 已持久化的正确目录。
+fn sync_last_work_dir(settings: &mut AppConfig, snapshot: &Snapshot) {
+    if let Some(root) = &snapshot.work_root {
+        settings.last_work_dir = root.display().to_string();
+    }
+}
+
 pub struct SiungoApp {
     settings: AppConfig,
     snapshot: Snapshot,
@@ -403,6 +413,7 @@ impl SiungoApp {
         if let Some(root) = &snapshot.work_root {
             self.work_dir_text = root.display().to_string();
         }
+        sync_last_work_dir(&mut self.settings, &snapshot);
         self.snapshot = snapshot;
     }
 
@@ -964,6 +975,21 @@ mod tests {
     use super::*;
     use crate::palette::Palette;
 
+    fn snapshot_with_root(root: Option<PathBuf>) -> Snapshot {
+        Snapshot {
+            work_root: root,
+            list_path: None,
+            list_options: Vec::new(),
+            status: String::new(),
+            plan: None,
+            result: None,
+            status_mapping: BTreeMap::new(),
+            report_path: None,
+            report_error: String::new(),
+            plan_spent: false,
+        }
+    }
+
     #[test]
     fn appearance_resolves_light_dark_system() {
         assert!(Palette::for_appearance("dark", false).dark);
@@ -1081,5 +1107,43 @@ mod tests {
 
         let fullscreen = egui::ViewportInfo { fullscreen: Some(true), ..Default::default() };
         assert_eq!(geometry_from_viewport(&fullscreen), None);
+    }
+
+    /// issue #33：快照带有效工作目录时，`settings.last_work_dir` 要同步为该目录。
+    #[test]
+    fn last_work_dir_follows_snapshot_root_when_present() {
+        let mut settings = AppConfig::default();
+        let root = PathBuf::from("W:/某次拍摄/A");
+        sync_last_work_dir(&mut settings, &snapshot_with_root(Some(root.clone())));
+        assert_eq!(settings.last_work_dir, root.display().to_string());
+    }
+
+    /// issue #33：快照 `work_root` 为 None（目录未打开/打开失败）时，保留旧值，不写空值。
+    #[test]
+    fn last_work_dir_kept_when_snapshot_root_is_none() {
+        let mut settings = AppConfig {
+            last_work_dir: "W:/旧目录".to_string(),
+            ..AppConfig::default()
+        };
+        sync_last_work_dir(&mut settings, &snapshot_with_root(None));
+        assert_eq!(settings.last_work_dir, "W:/旧目录");
+    }
+
+    /// issue #33：快照同步后，切换主题 / 关闭程序保存 settings 时，
+    /// `last_work_dir` 不得被陈旧配置覆盖为空串；落盘再读回应保留 A 目录。
+    #[test]
+    fn last_work_dir_survives_appearance_save_after_sync() {
+        let root = PathBuf::from("W:/某次拍摄/A");
+        let mut settings = AppConfig::default();
+        sync_last_work_dir(&mut settings, &snapshot_with_root(Some(root.clone())));
+
+        let dir = std::env::temp_dir().join(format!("siungo_app_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("config.json");
+        settings.appearance = "dark".to_string();
+        settings.save(Some(&path));
+        let again = AppConfig::load(Some(&path));
+        assert_eq!(again.last_work_dir, root.display().to_string());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -31,6 +31,8 @@ pub enum WorkerCommand {
     ApplyMappingAndPreview(BTreeMap<String, Category>),
     /// 先记住人工列映射（语义列 → 实际表头名），再重新出计划。
     ApplyColumnMappingAndPreview(BTreeMap<String, String>),
+    /// 取消未识别状态归属弹窗：不提交映射，状态栏复位到明确提示。
+    CancelStatusMapping,
     /// 真的搬运。
     Run,
     /// 导出整理报告（`None` 走默认路径）。
@@ -89,14 +91,17 @@ pub fn spawn(
                 WorkerCommand::SetOptions(extract, fallback, report) => {
                     UiEvent::Snapshot(Box::new(session.set_options(extract, fallback, report)))
                 }
-                WorkerCommand::Preview => preview(&mut session),
+                WorkerCommand::Preview => preview(&mut session, &tx_ui),
                 WorkerCommand::ApplyMappingAndPreview(mapping) => {
                     session.map_statuses(&mapping);
-                    preview(&mut session)
+                    preview(&mut session, &tx_ui)
+                }
+                WorkerCommand::CancelStatusMapping => {
+                    UiEvent::Snapshot(Box::new(session.cancel_status_mapping()))
                 }
                 WorkerCommand::ApplyColumnMappingAndPreview(overrides) => {
                     session.set_column_overrides(&overrides);
-                    preview(&mut session)
+                    preview(&mut session, &tx_ui)
                 }
                 WorkerCommand::Run => {
                     let progress_tx = tx_ui.clone();
@@ -123,10 +128,14 @@ pub fn spawn(
     (tx_cmd, rx_ui)
 }
 
-fn preview(session: &mut TaskSession) -> UiEvent {
+fn preview(session: &mut TaskSession, tx_ui: &Sender<UiEvent>) -> UiEvent {
     match session.preview() {
         Ok(snapshot) => UiEvent::Snapshot(Box::new(snapshot)),
-        Err(err) => classify(err),
+        Err(err) => {
+            // 先回传带新状态文案的快照，避免状态栏残留「正在扫描…」；再通知弹窗。
+            let _ = tx_ui.send(UiEvent::Snapshot(Box::new(session.snapshot())));
+            classify(err)
+        }
     }
 }
 

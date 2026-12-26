@@ -118,16 +118,19 @@ pub fn find_list(scan: &ScanResult) -> Result<PathBuf, SiungoError> {
 /// 解析选片清单并把人工指定的状态映射写回去，返回可生成计划的 [`Task`]。
 ///
 /// 清单可来自界面（`list_path`），也可由 [`find_list`] 自己找；状态映射为空表时跳过。
+/// `column_overrides` 为人手工指定的列映射（语义列 `name`/`status`/`time`/`remark` → 实际表头名），
+/// 没有则按内置同义词自动识别。
 pub fn prepare(
     scan: &ScanResult,
     list_path: Option<&Path>,
     status_mapping: Option<&BTreeMap<String, Category>>,
+    column_overrides: Option<&BTreeMap<String, String>>,
 ) -> Result<Task, SiungoError> {
     let chosen = match list_path {
         Some(path) => path.to_path_buf(),
         None => find_list(scan)?,
     };
-    let mut parsed = parse_list(&chosen, None)?;
+    let mut parsed = parse_list(&chosen, column_overrides)?;
     if let Some(mapping) = status_mapping {
         if !mapping.is_empty() {
             parsed = apply_status_mapping(&parsed, mapping);
@@ -216,6 +219,19 @@ mod tests {
         fn write_plain_csv(&self, name: &str, body: &str) -> PathBuf {
             let target = self.root.join(name);
             fs::write(&target, body).unwrap();
+            target
+        }
+
+        fn write_custom_list(&self, rows: &[(&str, &str)], name: &str) -> PathBuf {
+            let mut lines = vec![String::from("照片编号,结论")];
+            for (file_name, status) in rows {
+                lines.push(format!("{file_name},{status}"));
+            }
+            let body = format!("{}\n", lines.join("\n"));
+            let mut bytes = Vec::from([0xEF, 0xBB, 0xBF]);
+            bytes.extend_from_slice(body.as_bytes());
+            let target = self.root.join(name);
+            fs::write(&target, bytes).unwrap();
             target
         }
 
@@ -312,7 +328,7 @@ mod tests {
         job.write_media("A1.JPG", None);
         let path = job.write_list(&[("A1.JPG", "待定")], "选片清单.csv", None);
 
-        let err = prepare(&job.scanned(), Some(&path), None).unwrap_err();
+        let err = prepare(&job.scanned(), Some(&path), None, None).unwrap_err();
 
         match err {
             SiungoError::StatusMappingRequired { unknown } => {
@@ -329,7 +345,7 @@ mod tests {
         job.write_media("A1.JPG", None);
         let path = job.write_list(&[("A1.JPG", "保留")], "选片清单.csv", Some(INBOX_DIR_NAME));
 
-        let task = prepare(&job.scanned(), None, None).unwrap();
+        let task = prepare(&job.scanned(), None, None, None).unwrap();
 
         assert_eq!(task.parsed.path, path);
         assert_eq!(task.work_root(), job.root());
@@ -414,7 +430,7 @@ mod tests {
         let path = job.write_list(&[("A1.JPG", "待定")], "选片清单.csv", None);
         let mapping = keep_mapping(&[("待定", Category::Keep)]);
 
-        let task = prepare(&job.scanned(), Some(&path), Some(&mapping)).unwrap();
+        let task = prepare(&job.scanned(), Some(&path), Some(&mapping), None).unwrap();
 
         assert_eq!(task.parsed.rows[0].category, Some(Category::Keep));
     }
@@ -431,7 +447,7 @@ mod tests {
         );
         let mapping = keep_mapping(&[("待定", Category::Keep)]);
 
-        let err = prepare(&job.scanned(), Some(&path), Some(&mapping)).unwrap_err();
+        let err = prepare(&job.scanned(), Some(&path), Some(&mapping), None).unwrap_err();
 
         match err {
             SiungoError::StatusMappingRequired { unknown } => {
@@ -439,5 +455,27 @@ mod tests {
             }
             other => panic!("预期 StatusMappingRequired，得到 {other:?}"),
         }
+    }
+
+    // 人工列映射：未给映射时报 NeedColumnMapping，给了映射后解析自定义表头清单。
+    #[test]
+    fn test_prepare_accepts_column_overrides() {
+        let job = TempJob::new("column_overrides");
+        job.write_media("A1.JPG", None);
+        let path = job.write_custom_list(&[("A1.JPG", "保留")], "选片清单.csv");
+
+        let err = prepare(&job.scanned(), Some(&path), None, None).unwrap_err();
+        match err {
+            SiungoError::NeedColumnMapping { headers, .. } => {
+                assert_eq!(headers, vec!["照片编号".to_string(), "结论".to_string()]);
+            }
+            other => panic!("预期 NeedColumnMapping，得到 {other:?}"),
+        }
+
+        let mut overrides = BTreeMap::new();
+        overrides.insert("name".to_string(), "照片编号".to_string());
+        overrides.insert("status".to_string(), "结论".to_string());
+        let task = prepare(&job.scanned(), Some(&path), None, Some(&overrides)).unwrap();
+        assert_eq!(task.parsed.rows[0].category, Some(Category::Keep));
     }
 }

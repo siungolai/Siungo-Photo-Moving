@@ -266,7 +266,7 @@ mod tests {
         fs::write(&list, lines.join("\n") + "\n").unwrap();
 
         let scan = scanner::scan(&WorkLayout::new(root)).unwrap();
-        let task = workflow::prepare(&scan, Some(&list), None).unwrap();
+        let task = workflow::prepare(&scan, Some(&list), None, None).unwrap();
         workflow::plan_for(&task, PlanOptions::default()).unwrap()
     }
 
@@ -477,7 +477,7 @@ mod tests {
         .unwrap();
 
         let scan = scanner::scan(&WorkLayout::new(root.path())).unwrap();
-        let task = workflow::prepare(&scan, Some(&list), None).unwrap();
+        let task = workflow::prepare(&scan, Some(&list), None, None).unwrap();
         let plan = workflow::plan_for(&task, PlanOptions::default()).unwrap();
 
         let text = summary_lines(&plan, None).join("\n");

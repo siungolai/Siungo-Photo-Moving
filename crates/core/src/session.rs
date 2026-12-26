@@ -29,6 +29,7 @@ pub trait Pipeline {
         scan_result: &ScanResult,
         list_path: &Path,
         status_mapping: &BTreeMap<String, Category>,
+        column_overrides: &BTreeMap<String, String>,
     ) -> Result<Task, SiungoError>;
     fn plan(&self, task: &Task, options: PlanOptions) -> Result<MovePlan, SiungoError>;
     fn execute(
@@ -69,8 +70,14 @@ impl Pipeline for RealPipeline {
         scan_result: &ScanResult,
         list_path: &Path,
         status_mapping: &BTreeMap<String, Category>,
+        column_overrides: &BTreeMap<String, String>,
     ) -> Result<Task, SiungoError> {
-        prepare(scan_result, Some(list_path), Some(status_mapping))
+        prepare(
+            scan_result,
+            Some(list_path),
+            Some(status_mapping),
+            Some(column_overrides),
+        )
     }
 
     fn plan(&self, task: &Task, options: PlanOptions) -> Result<MovePlan, SiungoError> {
@@ -110,6 +117,8 @@ pub struct Snapshot {
     pub plan: Option<MovePlan>,
     pub result: Option<ExecutionResult>,
     pub status_mapping: BTreeMap<String, Category>,
+    /// 人工列映射（语义列 → 实际表头名），与当前清单/工作目录绑定。
+    pub column_overrides: BTreeMap<String, String>,
     pub report_path: Option<PathBuf>,
     pub report_error: String,
     pub plan_spent: bool,
@@ -149,6 +158,7 @@ pub struct TaskSession {
     list_path: Option<PathBuf>,
     list_options: Vec<PathBuf>,
     status_mapping: BTreeMap<String, Category>,
+    column_overrides: BTreeMap<String, String>,
     plan: Option<MovePlan>,
     result: Option<ExecutionResult>,
     status: String,
@@ -172,6 +182,7 @@ impl TaskSession {
             list_path: None,
             list_options: Vec::new(),
             status_mapping: BTreeMap::new(),
+            column_overrides: BTreeMap::new(),
             plan: None,
             result: None,
             status: "先选择工作目录".to_string(),
@@ -194,6 +205,7 @@ impl TaskSession {
             plan: self.plan.clone(),
             result: self.result.clone(),
             status_mapping: self.status_mapping.clone(),
+            column_overrides: self.column_overrides.clone(),
             report_path: self.report_path.clone(),
             report_error: self.report_error.clone(),
             plan_spent: self.plan_spent,
@@ -220,6 +232,7 @@ impl TaskSession {
         let choice = choose_list(&found);
         self.list_options = choice.options;
         self.status_mapping.clear();
+        self.column_overrides.clear();
         self.clear_derived();
         if self.list_options.is_empty() {
             self.list_path = None;
@@ -254,6 +267,7 @@ impl TaskSession {
     fn adopt_list(&mut self, path: &Path) -> Snapshot {
         self.list_path = Some(path.to_path_buf());
         self.status_mapping.clear();
+        self.column_overrides.clear();
         self.clear_derived();
         self.status = format!("已选择清单：{}", path_name(path));
         self.snapshot()
@@ -305,7 +319,7 @@ impl TaskSession {
         let scan_result = self.pipeline.scan(&layout)?;
         let task = self
             .pipeline
-            .prepare(&scan_result, &list_path, &self.status_mapping)?;
+            .prepare(&scan_result, &list_path, &self.status_mapping, &self.column_overrides)?;
         let options = PlanOptions {
             extract_videos: self.settings.extract_videos,
             fallback_by_time: self.settings.fallback_by_time,
@@ -339,6 +353,16 @@ impl TaskSession {
     pub fn map_status(&mut self, raw_status: &str, category: Category) -> Snapshot {
         self.status_mapping
             .insert(raw_status.to_string(), category);
+        self.clear_derived();
+        self.snapshot()
+    }
+
+    /// 记住人工列映射（语义列 → 实际表头名），作废旧预览。
+    ///
+    /// 映射与当前清单 / 工作目录绑定：切换清单或工作目录时会被清空（见 `adopt_list` /
+    /// `open_work_dir`）。
+    pub fn set_column_overrides(&mut self, overrides: &BTreeMap<String, String>) -> Snapshot {
+        self.column_overrides = overrides.clone();
         self.clear_derived();
         self.snapshot()
     }
@@ -485,8 +509,9 @@ mod tests {
             scan_result: &ScanResult,
             list_path: &Path,
             status_mapping: &BTreeMap<String, Category>,
+            column_overrides: &BTreeMap<String, String>,
         ) -> Result<Task, SiungoError> {
-            self.real.prepare(scan_result, list_path, status_mapping)
+            self.real.prepare(scan_result, list_path, status_mapping, column_overrides)
         }
 
         fn plan(&self, task: &Task, options: PlanOptions) -> Result<MovePlan, SiungoError> {
@@ -565,6 +590,19 @@ mod tests {
             let mut bytes = Vec::from([0xEF, 0xBB, 0xBF]);
             bytes.extend_from_slice(body.as_bytes());
             let target = base.join(name);
+            fs::write(&target, bytes).unwrap();
+            target
+        }
+
+        fn write_custom_list(&self, rows: &[(&str, &str)], name: &str) -> PathBuf {
+            let mut lines = vec![String::from("照片编号,结论")];
+            for (file_name, status) in rows {
+                lines.push(format!("{file_name},{status}"));
+            }
+            let body = format!("{}\n", lines.join("\n"));
+            let mut bytes = Vec::from([0xEF, 0xBB, 0xBF]);
+            bytes.extend_from_slice(body.as_bytes());
+            let target = self.root.join(name);
             fs::write(&target, bytes).unwrap();
             target
         }
@@ -901,5 +939,77 @@ mod tests {
 
         session.preview().unwrap();
         assert_eq!(*scanned.lock().unwrap(), vec![job.root().to_path_buf()]);
+    }
+
+    fn column_overrides_map() -> BTreeMap<String, String> {
+        let mut overrides = BTreeMap::new();
+        overrides.insert("name".to_string(), "照片编号".to_string());
+        overrides.insert("status".to_string(), "结论".to_string());
+        overrides
+    }
+
+    // 表头认不出时先报 NeedColumnMapping，带上人工列映射后预览成功。
+    #[test]
+    fn test_preview_with_column_overrides_after_header_error() {
+        let job = TempJob::new("column_mapping");
+        job.write_media("A1.JPG", None);
+        job.write_custom_list(&[("A1.JPG", "精修")], "选片清单.csv");
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+
+        let err = session.preview().unwrap_err();
+        match err {
+            SiungoError::NeedColumnMapping { headers, .. } => {
+                assert_eq!(headers, vec!["照片编号".to_string(), "结论".to_string()]);
+            }
+            other => panic!("预期 NeedColumnMapping，得到 {other:?}"),
+        }
+        assert!(session.snapshot().plan.is_none());
+
+        session.set_column_overrides(&column_overrides_map());
+        let snap = session.preview().unwrap();
+        let categories: Vec<Category> = snap
+            .plan
+            .unwrap()
+            .actions
+            .iter()
+            .map(|action| action.category)
+            .collect();
+        assert_eq!(categories, vec![Category::Retouch]);
+    }
+
+    // 切换清单后，人工列映射随之失效重置。
+    #[test]
+    fn test_switching_list_forgets_column_overrides() {
+        let job = TempJob::new("switch_forgets_columns");
+        job.write_media("A1.JPG", None);
+        job.write_media("A2.JPG", None);
+        job.write_custom_list(&[("A1.JPG", "保留")], "a.csv");
+        let second = job.write_custom_list(&[("A2.JPG", "保留")], "b.csv");
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+        session.set_column_overrides(&column_overrides_map());
+        assert_eq!(session.snapshot().column_overrides, column_overrides_map());
+
+        session.use_list(&second);
+        assert!(session.snapshot().column_overrides.is_empty());
+    }
+
+    // 重新打开工作目录后，人工列映射随之失效重置。
+    #[test]
+    fn test_open_work_dir_forgets_column_overrides() {
+        let job = TempJob::new("reopen_forgets_columns");
+        job.write_media("A1.JPG", None);
+        job.write_custom_list(&[("A1.JPG", "保留")], "选片清单.csv");
+
+        let mut session = session_with(Box::new(StubPipeline::new()));
+        session.open_work_dir(job.root());
+        session.set_column_overrides(&column_overrides_map());
+        assert_eq!(session.snapshot().column_overrides, column_overrides_map());
+
+        let snap = session.open_work_dir(job.root());
+        assert!(snap.column_overrides.is_empty());
     }
 }

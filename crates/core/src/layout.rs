@@ -357,7 +357,7 @@ mod tests {
             job.join("Retouch")
         );
 
-        let task = workflow::prepare(&result, None, None).expect("准备清单");
+        let task = workflow::prepare(&result, None, None, None).expect("准备清单");
         let plan = workflow::plan_for(&task, PlanOptions::default()).expect("生成计划");
 
         let targets: Vec<PathBuf> = plan.actions.iter().map(|action| action.target.clone()).collect();

@@ -496,7 +496,7 @@ mod tests {
     fn plan_for_root(root: &Path, list_path: &Path, options: PlanOptions) -> MovePlan {
         let layout = WorkLayout::new(root);
         let scan = scanner::scan(&layout).unwrap();
-        let task = workflow::prepare(&scan, Some(list_path), None).unwrap();
+        let task = workflow::prepare(&scan, Some(list_path), None, None).unwrap();
         workflow::plan_for(&task, options).unwrap()
     }
 
@@ -1016,7 +1016,7 @@ mod tests {
         let layout = WorkLayout::new(root.path());
         let scan = scanner::scan(&layout).unwrap();
         let candidates = scan.candidates.keys().cloned().collect::<BTreeSet<_>>();
-        let task = workflow::prepare(&scan, Some(&list), None).unwrap();
+        let task = workflow::prepare(&scan, Some(&list), None, None).unwrap();
         let plan = workflow::plan_for(&task, PlanOptions::default()).unwrap();
 
         assert!(candidates.is_subset(&plan.covered_stems()));
@@ -1076,7 +1076,7 @@ mod tests {
 
         let layout = WorkLayout::new(&deep);
         let scan = scanner::scan(&layout).unwrap();
-        let task = workflow::prepare(&scan, None, None).unwrap();
+        let task = workflow::prepare(&scan, None, None, None).unwrap();
         let plan = workflow::plan_for(&task, PlanOptions::default()).unwrap();
 
         let parents: Vec<&str> = plan

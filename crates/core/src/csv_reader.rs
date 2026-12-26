@@ -329,15 +329,19 @@ pub fn parse_list(
         .filter(|key| !column_map.contains_key(*key))
         .collect();
     if !missing.is_empty() {
-        let labels: Vec<&str> = missing
+        let labels: Vec<String> = missing
             .iter()
             .map(|key| if *key == "name" { "文件名" } else { "状态" })
+            .map(str::to_string)
             .collect();
-        return Err(SiungoError::CsvParse(format!(
-            "选片清单的表头无法识别，缺少必需的列：{}\n实际表头：{}",
-            labels.join("、"),
-            fieldnames.join(" | ")
-        )));
+        return Err(SiungoError::NeedColumnMapping {
+            headers: fieldnames.clone(),
+            message: format!(
+                "选片清单的表头无法识别，缺少必需的列：{}\n实际表头：{}",
+                labels.join("、"),
+                fieldnames.join(" | ")
+            ),
+        });
     }
 
     let mut index: BTreeMap<String, usize> = BTreeMap::new();
@@ -664,8 +668,10 @@ mod tests {
             Enc::Utf8Bom,
         );
         match parse_list(&path, None) {
-            Err(SiungoError::CsvParse(_)) => {}
-            other => panic!("期望 CsvParse 错误，得到 {other:?}"),
+            Err(SiungoError::NeedColumnMapping { headers, .. }) => {
+                assert_eq!(headers, vec!["文件名".to_string(), "形容".to_string()]);
+            }
+            other => panic!("期望 NeedColumnMapping 错误，得到 {other:?}"),
         }
     }
 

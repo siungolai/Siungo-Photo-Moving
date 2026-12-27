@@ -37,7 +37,7 @@
   - 把视频提取到「视频」文件夹
   - 文件名对不上时用拍摄时间兜底
   - 搬运后写出整理报告
-- **自动检查更新**（当前默认关闭，配置键 `auto_update`，详见「自动更新与发布约定」）：设置区第 4 个开关「自动检查更新」旁附小按钮「检查更新」。开启后启动延迟约 3 秒异步检查一次，运行期不轮询；启动时为关闭的会话，中途改开本次不补查。发现新版后弹窗显示版本号与可滚动的 Release 正文：「稍后」不下载；「立即更新」走下载进度 → SHA-256 校验 → 同目录写 `SiungoPhotoMoving.exe.new`，由替换脚本换入并自动重启，旧 exe 备份为 `SiungoPhotoMoving.exe.old`。手动「检查更新」不受开关限制（60 秒防抖）；关闭时启动不发起更新请求。启动自动检查失败只记日志不弹窗；手动检查失败弹窗给出原因与 Releases 地址；手动检查已是最新时状态栏短暂提示「已是最新版本」。
+- **自动检查更新**（默认开启，可在设置中关闭；配置键 `auto_update`，详见「自动更新与发布约定」）：设置区第 4 个开关「自动检查更新」旁附小按钮「检查更新」。开启后启动延迟约 3 秒异步检查一次，运行期不轮询；启动时为关闭的会话，中途改开本次不补查。发现新版后弹窗显示版本号与可滚动的 Release 正文：「稍后」不下载；「立即更新」走下载进度 → SHA-256 校验 → 同目录写 `SiungoPhotoMoving.exe.new`，由替换脚本换入并自动重启，旧 exe 备份为 `SiungoPhotoMoving.exe.old`。手动「检查更新」不受开关限制（60 秒防抖）；关闭后启动不发起更新请求。启动自动检查失败只记日志不弹窗；手动检查失败弹窗给出原因与 Releases 地址；手动检查已是最新时状态栏短暂提示「已是最新版本」。
 - **操作按钮**：预览 / 开始搬运 / 取消 / 导出报告 / 打开工作目录。
 - **四个页签**：搬运清单 / 需要留意 / 摘要 / 日志。
 
@@ -47,7 +47,7 @@
 
 ### 版本与发布状态说明
 
-当前版本为 **v2.0.0**（Rust + eframe/egui 桌面版），已发布 Windows 可执行文件 `SiungoPhotoMoving.exe`，可在 GitHub Releases 页面下载最新 Release `v2.0.0`。Releases 中更早的 `v0.1.x`（如 `v0.1.2`）是旧 Python 参考实现（PyInstaller）的打包产物，与当前 Rust 版不对应，请不要下载旧 `v0.1.x` 的 exe。也可以按下方「从源码构建」自行编译。
+当前版本为 **v2.1.0**（Rust + eframe/egui 桌面版），已发布 Windows 可执行文件 `SiungoPhotoMoving.exe`，可在 GitHub Releases 页面下载最新 Release `v2.1.0`。Releases 中更早的 `v0.1.x`（如 `v0.1.2`）是旧 Python 参考实现（PyInstaller）的打包产物，与当前 Rust 版不对应，请不要下载旧 `v0.1.x` 的 exe。也可以按下方「从源码构建」自行编译。
 
 ### 从源码构建
 
@@ -220,10 +220,10 @@ cargo build --release --locked
 | `appearance` | 主题：`light` / `dark` / `system` | `"light"` |
 | `output_dir_names` | 四个分类目录名 | `精修` / `保留` / `不保留` / `视频` |
 | `window_geometry` | 窗口位置、尺寸与最大化状态 | `""`（空） |
-| `auto_update` | 启动后自动检查更新 | `false`（关闭） |
+| `auto_update` | 启动后自动检查更新 | `true`（开启） |
 
 - 三个旧布尔开关（`extract_videos` / `fallback_by_time` / `write_report`）按 Python 真值语义归一；字符串字段读到非字符串时回退默认值并记一条告警。
-- `auto_update` 是新配置键，严格只认 JSON 布尔：缺键按 `false`；非布尔值（字符串 / 数字 / `null` / 数组 / 对象）回退 `false` 并记一条告警日志；关闭时启动不发起更新请求。当前默认关闭；默认开启的转正（默认值改为 `true`）由 #56 在真机端到端验证产生 EVIDENCE 行后、由 #56 发布单完成。
+- `auto_update` 是新配置键，严格只认 JSON 布尔：缺键按 `true`；非布尔值（字符串 / 数字 / `null` / 数组 / 对象）回退 `true` 并记一条告警日志；显式 `false` 可在设置中关闭；关闭后启动不发起更新请求。默认开启（2026-12-27 #56 真机 E2E 产生 EVIDENCE 行后转正，依据 `evidence/2026-12-27-56-release-v2.1.0/SUMMARY.md`）。
 - 日志级别为 Info，界面内日志保留最近 2000 行。
 
 ---
@@ -255,7 +255,7 @@ cargo build --release --locked
 
 ### CHANGELOG 书写约定
 
-- 2.1.0 条目按 PIPE-VER-002 五要素撰写：版本、日期、变更类型（minor）、受影响规则编号（`PIPE-VER-001` / `PIPE-VER-002`）、迁移动作；既有 2.0.0 条目不改动。
+- 每个版本条目按 PIPE-VER-002 五要素撰写：版本、日期、变更类型、受影响规则编号（`PIPE-VER-001` / `PIPE-VER-002`）、迁移动作；既有历史条目不改动。
 
 ---
 
@@ -335,7 +335,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 产物：`dist\SiungoPhotoMoving.exe`。`build.ps1` 先跑 clippy 与测试，再 `cargo build --release --locked`，把 release exe 复制到 `dist\`；加 `-Clean` 清掉旧产物（target 与 dist），加 `-SkipTests` 跳过 clippy 与测试。
 
-release 产物为单个 `SiungoPhotoMoving.exe`，体积约 15 MiB 上下；具体字节数与 SHA256 以 GitHub Releases 页 `v2.0.0` 资产为准（不同工具链/平台会有出入）。
+release 产物为单个 `SiungoPhotoMoving.exe`，体积约 15 MiB 上下；具体字节数与 SHA256 以 GitHub Releases 页 `v2.1.0` 资产为准（不同工具链/平台会有出入）。
 
 > 历史 Python 参考实现已于 #22 移除，历史见 git 记录。
 

@@ -37,6 +37,7 @@
   - 把视频提取到「视频」文件夹
   - 文件名对不上时用拍摄时间兜底
   - 搬运后写出整理报告
+- **自动检查更新**（当前默认关闭，配置键 `auto_update`，详见「自动更新与发布约定」）：设置区第 4 个开关「自动检查更新」旁附小按钮「检查更新」。开启后启动延迟约 3 秒异步检查一次，运行期不轮询；启动时为关闭的会话，中途改开本次不补查。发现新版后弹窗显示版本号与可滚动的 Release 正文：「稍后」不下载；「立即更新」走下载进度 → SHA-256 校验 → 同目录写 `SiungoPhotoMoving.exe.new`，由替换脚本换入并自动重启，旧 exe 备份为 `SiungoPhotoMoving.exe.old`。手动「检查更新」不受开关限制（60 秒防抖）；关闭时启动不发起更新请求。启动自动检查失败只记日志不弹窗；手动检查失败弹窗给出原因与 Releases 地址；手动检查已是最新时状态栏短暂提示「已是最新版本」。
 - **操作按钮**：预览 / 开始搬运 / 取消 / 导出报告 / 打开工作目录。
 - **四个页签**：搬运清单 / 需要留意 / 摘要 / 日志。
 
@@ -219,9 +220,42 @@ cargo build --release --locked
 | `appearance` | 主题：`light` / `dark` / `system` | `"light"` |
 | `output_dir_names` | 四个分类目录名 | `精修` / `保留` / `不保留` / `视频` |
 | `window_geometry` | 窗口位置、尺寸与最大化状态 | `""`（空） |
+| `auto_update` | 启动后自动检查更新 | `false`（关闭） |
 
-- 布尔开关按 Python 真值语义归一；字符串字段读到非字符串时回退默认值并记一条告警。
+- 三个旧布尔开关（`extract_videos` / `fallback_by_time` / `write_report`）按 Python 真值语义归一；字符串字段读到非字符串时回退默认值并记一条告警。
+- `auto_update` 是新配置键，严格只认 JSON 布尔：缺键按 `false`；非布尔值（字符串 / 数字 / `null` / 数组 / 对象）回退 `false` 并记一条告警日志；关闭时启动不发起更新请求。当前默认关闭；默认开启的转正（默认值改为 `true`）由 #56 在真机端到端验证产生 EVIDENCE 行后、由 #56 发布单完成。
 - 日志级别为 Info，界面内日志保留最近 2000 行。
+
+---
+
+## 自动更新与发布约定
+
+### 更新源与版本判定
+
+- 默认更新源：`https://api.github.com/repos/siungolai/Siungo-Photo-Moving/releases/latest`，只取最新正式版。
+- 仅正式版可被提示：tag 必须是合法语义化版本 `vX.Y.Z`（带 `v` 前缀、无预发布标识、无构建元数据）；`draft` / `prerelease` 为 true、缺 `v`、非法三段号、预发布（如 `v2.1.0-rc.1`）、构建元数据（如 `v2.1.0+build.1`）一律忽略，不提示更新。
+- 当前版本不低于远端版本时不提示更新；Release 正文即更新说明（正文为空时弹窗显示「（无更新说明）」）。
+
+### 资产与校验
+
+- 资产固定名：`SiungoPhotoMoving.exe`。
+- 资产必须带 `digest=sha256:<64 位十六进制>`（大小写归一化）；下载后重算 SHA-256，不符即拒绝安装并清理临时文件，不留下半截目标文件。
+
+### 用户侧路径与失败处理
+
+- 临时下载目录：`%TEMP%\SiungoPhotoMoving-update\`；待换入新 exe 与旧 exe 备份均在当前 exe 同目录：`SiungoPhotoMoving.exe.new`、`SiungoPhotoMoving.exe.old`。
+- 替换失败时由替换脚本回滚 `.old`；目录不可写、写 `.new` 失败等场景弹窗给出失败原因、已校验下载文件的绝对路径与 Releases 页地址：`https://github.com/siungolai/Siungo-Photo-Moving/releases`。
+- 启动自动检查失败只记日志、不弹窗；手动检查失败弹「更新失败」窗。
+
+### 发布约定（人工发布，不用 Actions 自动发布）
+
+- 打 tag：`vX.Y.Z` 合法语义化正式版；Release 保持非 draft、非 prerelease。
+- Release 正文写更新说明；上传资产 `SiungoPhotoMoving.exe` 并在资产附带 `digest=sha256:<64hex>`。
+- 仓库 `.github/workflows/` 不含发布步骤；发版由人工在 Releases 页面完成。
+
+### CHANGELOG 书写约定
+
+- 2.1.0 条目按 PIPE-VER-002 五要素撰写：版本、日期、变更类型（minor）、受影响规则编号（`PIPE-VER-001` / `PIPE-VER-002`）、迁移动作；既有 2.0.0 条目不改动。
 
 ---
 
@@ -267,7 +301,7 @@ Rust 编译出的 release exe 偶尔会被杀毒软件误报。可以从源码�
 - **为什么规则不收在界面里**：`core` 拥有规则与一次整理任务的状态，`app` 只把快照画出来、把动作转发进去；规则不用开界面就能测。见 `docs/adr/0003-界面不拥有规则.md`。
 - **为什么不打包字体**：避免 exe 体积膨胀与字体授权问题；只调用系统已安装的 Microsoft YaHei UI、SimSun、Consolas、Cascadia Mono，缺失则回退 egui 默认字体。
 
-更细的决策记录在 `CONTEXT.md`（术语表）与 `docs/adr/`（0001～0005）。
+更细的决策记录在 `CONTEXT.md`（术语表）与 `docs/adr/`（0001～0006）。
 
 ---
 

@@ -1647,7 +1647,7 @@ mod tests {
     #[test]
     fn auto_update_survives_session_sync_and_reload() {
         let settings = AppConfig::default();
-        assert!(!settings.auto_update);
+        assert!(settings.auto_update);
         let mut session = siungo_core::session::TaskSession::with_pipeline(settings, Box::new(StubPipeline));
 
         let _ = session.set_auto_update(true);

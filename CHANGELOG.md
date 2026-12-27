@@ -2,6 +2,47 @@
 
 本文件记录产品版本变更；每次版本变更须写版本、日期、变更类型、受影响规则编号、迁移动作（PIPE-VER-002）。
 
+## 2.1.0 - 2026-12-27
+
+### 变更类型
+
+minor：新增向后兼容的自动更新能力（启动异步检查 → 用户确认 → 整包校验替换重启）；既有使用方式不破坏，按语义化版本升 minor（判定依据 PIPE-VER-001）。版本 `2.0.0` → `2.1.0`。
+
+### 主要变更
+
+- **core 更新规则模块**（#53/PR #57）：版本比较、Release 响应解析、网络检查、流式下载与 SHA-256 校验、替换脚本生成；默认更新源 GitHub Releases latest，`SIUNGO_UPDATE_FEED_URL` 可覆盖为本地测试源。
+- **app 更新线程 / 状态机 / 弹窗 / 自替换重启**（#54/PR #60）：独立更新线程、事件状态机、可用更新弹窗、下载进度与校验失败分支、`.new` / `.old` 备份与替换助手、启动 3 秒延迟检查与 60 秒手动防抖。
+- **`auto_update` 默认开启**（#58/PR #59 先改为关闭；#56 依据真机 E2E EVIDENCE 行转正为默认开启）：缺键与非布尔值回退 `true` 并记告警，显式 `false` 仍可关闭。
+- **文档与真机测试流程**（#55/PR #61）：ADR-0006、README、真机测试流程 M8 用例口径同步。
+
+### 受影响规则编号
+
+- 业务仓库产品版本变更；pipeline-spec 规则无变更、不适用，本仓库 `.pipeline/manifest.yaml` `spec_version` 仍为 `2.1.2`。
+- 版本与变更记录对应 `PIPE-VER-001`、`PIPE-VER-002`；`auto_update` 默认值转正依据真机 E2E EVIDENCE 行（PIPE-FLAG-002），见 `evidence/2026-12-27-56-release-v2.1.0/SUMMARY.md`。
+
+### 迁移与兼容
+
+- **下载**：从 GitHub Releases 下载 `v2.1.0` 的 `SiungoPhotoMoving.exe`；Releases 中更早的 `v0.1.x` 是旧 Python 参考实现产物，与本版不对应，请不要使用。也可按 README 从源码构建。
+- **配置兼容**：升级后自动检查默认开启；旧配置缺 `auto_update` 键按开启处理；配置里显式 `auto_update: false` 仍保持关闭。非布尔值（字符串 / 数字 / `null` / 数组 / 对象）回退开启并记一条告警日志。
+- **替换链路**：校验通过后写 `SiungoPhotoMoving.exe.new`，替换脚本换入并重启，旧 exe 备份为 `SiungoPhotoMoving.exe.old`；目录不可写、摘要不符、助手拉起失败等失败分支弹窗给出原因、已校验文件绝对路径与手动下载地址（Releases 页）。
+- 更新源默认 GitHub Releases latest；`SIUNGO_UPDATE_FEED_URL` 仅供测试覆盖。
+
+### 变更 issue / PR 列表
+
+- 总单：#52（自动更新能力总单）。
+- 核心规则：#53 / PR #57（core 更新规则模块）。
+- 界面接入：#54 / PR #60（app 更新线程、状态机、弹窗与自替换重启）。
+- 默认值修正：#58 / PR #59（`auto_update` 先改为关闭并同步单测夹具）。
+- 文档：#55 / PR #61（README、真机测试流程 M8、ADR-0006）。
+- 本单：#56（版本面与文档定版 v2.1.0、`auto_update` 默认值转正；PR 号见本单关联 PR）。
+
+### 遗留与已知问题
+
+- #5、#10：分支保护与 L3 强制项未落地（OPEN blocked，分支保护时间窗未到）。
+- #50：OPEN。
+- `README.en.md` 未随本版同步。
+- 替换重启链路以本地 mock 源两轮自替换实测为准；未在真机在线 GitHub 源复测。
+
 ## 2.0.0 - 2026-12-26
 
 ### 变更类型

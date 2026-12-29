@@ -46,6 +46,20 @@ fn plan_table_max_height(available_height: f32) -> f32 {
     (available_height - ACTION_BAR_RESERVED_HEIGHT).max(PLAN_TABLE_MIN_HEIGHT)
 }
 
+/// 「需要留意」提示行的渲染容器：与搬运清单表格同一口径，在视口剩余高度内为
+/// 底部操作栏预留位置，条目多时在滚动区内部滚动，不再把操作栏挤出窗口（issue #69）。
+fn render_issue_lines_with_scroll(ui: &mut egui::Ui, lines: &[String]) -> egui::Rect {
+    let available_height = ui.available_height();
+    ScrollArea::vertical()
+        .max_height(plan_table_max_height(available_height))
+        .show(ui, |ui| {
+            for line in lines {
+                ui.label(line);
+            }
+        })
+        .inner_rect
+}
+
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
     Plan,
@@ -759,10 +773,12 @@ impl SiungoApp {
     fn render_issues(&self, ui: &mut egui::Ui) {
         if let Some(result) = &self.snapshot.result {
             if !result.failed.is_empty() {
-                ui.label("以下文件搬运失败，仍留在原处：");
+                let mut lines: Vec<String> = Vec::with_capacity(result.failed.len() + 1);
+                lines.push("以下文件搬运失败，仍留在原处：".to_string());
                 for record in &result.failed {
-                    ui.label(format!("  {}｜{}", record.source.display(), record.detail));
+                    lines.push(format!("  {}｜{}", record.source.display(), record.detail));
                 }
+                render_issue_lines_with_scroll(ui, &lines);
                 return;
             }
         }
@@ -775,9 +791,7 @@ impl SiungoApp {
         if lines.is_empty() {
             ui.label("没有需要特别留意的事项。");
         } else {
-            for line in lines {
-                ui.label(line);
-            }
+            render_issue_lines_with_scroll(ui, &lines);
         }
     }
 
@@ -1424,6 +1438,59 @@ mod tests {
         // 视口很窄时保底最小可见高度，表格不至于被压成一条。
         let tiny = plan_table_max_height(20.0);
         assert_eq!(tiny, PLAN_TABLE_MIN_HEIGHT);
+    }
+
+    /// issue #69：「需要留意」页签 80+ 条提示时，提示区必须被限制在可用高度内
+    /// 内部滚动，其后的底部操作栏按钮不得被挤出窗口（1040×780 / 900×660 两档窗口）。
+    #[test]
+    fn issues_tab_scroll_area_keeps_action_bar_visible() {
+        use egui::{pos2, vec2, CentralPanel, RawInput, Rect};
+        for (width, height) in [(1040.0f32, 780.0f32), (900.0f32, 660.0f32)] {
+            let ctx = egui::Context::default();
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height));
+            let raw = RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let lines: Vec<String> = (0..80)
+                .map(|i| format!("[{i}] GHO_{i:04}.JPG：清单里有这一行，但扫描范围内没有对应素材"))
+                .collect();
+            let mut button_bottom = f32::NAN;
+            let mut scroll_height = f32::NAN;
+            let mut available_at_entry = f32::NAN;
+            for _ in 0..2 {
+                let _ = ctx.run(raw.clone(), |ctx| {
+                    CentralPanel::default().show(ctx, |ui| {
+                        ui.vertical(|ui| {
+                            // 与 update() 同结构：render_header / render_settings / render_tabs 占位。
+                            ui.label("选片整理");
+                            ui.separator();
+                            ui.label("工作目录 [选择文件夹…]");
+                            ui.horizontal(|ui| {
+                                let _ = ui.selectable_label(false, "搬运清单");
+                                let _ = ui.selectable_label(true, "需要留意");
+                                let _ = ui.selectable_label(false, "摘要");
+                                let _ = ui.selectable_label(false, "日志");
+                            });
+                            available_at_entry = ui.available_height();
+                            let scroll = render_issue_lines_with_scroll(ui, &lines);
+                            scroll_height = scroll.height();
+                            let button = ui.button("开始搬运");
+                            button_bottom = button.rect.bottom();
+                        });
+                    });
+                });
+            }
+            let height_cap = plan_table_max_height(available_at_entry);
+            assert!(
+                scroll_height <= height_cap + 1.0,
+                "窗口 {width}×{height}：提示区高度 {scroll_height:.1} 超出滚动上限 {height_cap:.1}"
+            );
+            assert!(
+                button_bottom <= height + 1.0,
+                "窗口 {width}×{height}：80 条提示后操作栏按钮底边 y={button_bottom:.1} 超出窗口高度 {height:.1}，操作栏被挤出窗口"
+            );
+        }
     }
 
     // ------------------------------------------------ 窗口几何持久化（issue #34）

@@ -434,6 +434,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, SystemTime};
 
     /// 临时工作根目录：进程 id + 原子计数器保证并行不撞名，Drop 时清理。
     struct TempRoot(PathBuf);
@@ -1086,5 +1087,51 @@ mod tests {
             .collect();
         assert_eq!(parents, vec!["保留"]);
         assert_eq!(plan.total_bytes(), 10_000);
+    }
+
+    // 对应 issue #65：后缀行认领的主干不被时间兜底抢走；未匹配行出 Unmatched 提示，无 Ambiguous。
+    #[test]
+    fn test_suffix_claimed_stem_not_robbed_by_time_fallback() {
+        let root = TempRoot::new("suffix_time_claim");
+        write_files(root.path(), &["IMG_0001.JPG", "IMG_0002.JPG"], None, b"data");
+        let stamp = "2023-11-14 22:13:20";
+        let naive = NaiveDateTime::parse_from_str(stamp, "%Y-%m-%d %H:%M:%S").unwrap();
+        let key = local_to_timestamp(naive);
+        for (name, off) in [("IMG_0001.JPG", 0.4_f64), ("IMG_0002.JPG", 100.4_f64)] {
+            let path = root.inbox().join(name);
+            let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+            file.set_modified(
+                SystemTime::UNIX_EPOCH + Duration::from_secs((key as f64 + off) as u64),
+            )
+            .unwrap();
+        }
+        let list = make_list(
+            root.path(),
+            &[
+                ("IMG_0001_edit.JPG", "精修", "", ""),
+                ("OTHER.JPG", "保留", "", stamp),
+            ],
+        );
+
+        let plan = plan_for_root(root.path(), &list, PlanOptions::default());
+
+        let retouched: Vec<&str> = plan
+            .actions
+            .iter()
+            .filter(|action| action.category == Category::Retouch)
+            .map(|action| action.stem.as_str())
+            .collect();
+        assert_eq!(retouched, vec!["IMG_0001"]);
+        let unmatched: Vec<&str> = plan
+            .issues
+            .iter()
+            .filter(|issue| issue.outcome == Outcome::Unmatched)
+            .map(|issue| issue.stem.as_str())
+            .collect();
+        assert_eq!(unmatched, vec!["OTHER"]);
+        assert!(!plan
+            .issues
+            .iter()
+            .any(|issue| issue.outcome == Outcome::Ambiguous));
     }
 }

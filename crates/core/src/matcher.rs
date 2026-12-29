@@ -274,10 +274,13 @@ pub fn match_rows(
         return outcome;
     }
 
-    // 时间兜底只在「按主干没匹配上」的素材里找，且排除视频。
+    // 时间兜底只在「主干匹配层（精确 + 后缀剥离）都没认领」的素材里找，且排除视频。
     let mut time_index: BTreeMap<i64, Vec<String>> = BTreeMap::new();
     for (stem, group) in candidates {
-        if outcome.by_stem.contains_key(stem) || group.is_video() {
+        if outcome.by_stem.contains_key(stem)
+            || outcome.by_stem_suffix.contains_key(stem)
+            || group.is_video()
+        {
             continue;
         }
         time_index
@@ -709,5 +712,53 @@ mod tests {
         let outcome = match_rows(&parsed, &job.candidates(), true);
         assert!(outcome.by_stem_suffix.is_empty());
         assert_eq!(outcome.ambiguous.len(), 2);
+    }
+
+    // 对应 issue #65：后缀已认领的主干，时间兜底不得再抢（兜底开启）。
+    #[test]
+    fn test_suffix_claimed_stem_is_excluded_from_time_fallback() {
+        let job = Job::new();
+        let paths = job.write_files(&["IMG_0001.JPG", "IMG_0002.JPG"]);
+        set_mtime(&paths[0], EPOCH as f64);
+        set_mtime(&paths[1], EPOCH as f64 + 100.0);
+        let parsed = parse_list(
+            &job.make_list(&[
+                ("IMG_0001_edit.JPG", "精修", "", ""),
+                ("OTHER.JPG", "保留", "", &stamp_for(EPOCH)),
+            ]),
+            None,
+        )
+        .unwrap();
+        let outcome = match_rows(&parsed, &job.candidates(), true);
+        assert_eq!(
+            stem_keys(&outcome.by_stem_suffix),
+            BTreeSet::from(["IMG_0001"])
+        );
+        assert!(outcome.by_time.is_empty());
+        assert_eq!(unmatched_stems(&outcome), vec!["OTHER".to_string()]);
+        assert!(outcome.ambiguous.is_empty());
+    }
+
+    // 对应 issue #65：兜底关闭时行为不变——后缀行照常认领，剩余行进未匹配。
+    #[test]
+    fn test_suffix_claimed_stem_time_fallback_off_control() {
+        let job = Job::new();
+        let paths = job.write_files(&["IMG_0001.JPG"]);
+        set_mtime(&paths[0], EPOCH as f64);
+        let parsed = parse_list(
+            &job.make_list(&[
+                ("IMG_0001_edit.JPG", "精修", "", ""),
+                ("OTHER.JPG", "保留", "", &stamp_for(EPOCH)),
+            ]),
+            None,
+        )
+        .unwrap();
+        let outcome = match_rows(&parsed, &job.candidates(), false);
+        assert_eq!(
+            stem_keys(&outcome.by_stem_suffix),
+            BTreeSet::from(["IMG_0001"])
+        );
+        assert!(outcome.by_time.is_empty());
+        assert_eq!(unmatched_stems(&outcome), vec!["OTHER".to_string()]);
     }
 }

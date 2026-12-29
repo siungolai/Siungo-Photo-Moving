@@ -4,8 +4,8 @@
 //! 这里只负责真的去看，并把结果装成一份可传值的 [`ScanResult`]。
 
 use crate::domain::{
-    file_suffix_lower, is_media_extension, is_sidecar_extension, is_video_name, normalise_stem,
-    path_name, AssetFile, StemGroup, CSV_EXTENSION,
+    file_suffix_lower, is_media_extension, is_sidecar_extension, normalise_stem, path_name,
+    AssetFile, StemGroup, CSV_EXTENSION, VIDEO_EXTENSIONS,
 };
 use crate::errors::SiungoError;
 use crate::layout::{ScanResult, WorkLayout};
@@ -36,10 +36,18 @@ pub fn iter_files(folder: &Path) -> Vec<PathBuf> {
         let Ok(entry) = entry else {
             continue;
         };
-        // 与 Python `DirEntry.is_file()` 一致：跟随符号链接，单条出错只跳过这一条。
-        let is_file = fs::metadata(entry.path())
-            .map(|meta| meta.is_file())
-            .unwrap_or(false);
+        // 优先用目录项自带类型（Windows 取自 FindFirstFile 已缓存属性，不额外 stat）；
+        // 符号链接或类型取不到时回退 metadata 跟随判定，保持与原实现一致的跟随语义。
+        let is_file = match entry.file_type() {
+            Ok(ft) if ft.is_file() => true,
+            Ok(ft) if ft.is_symlink() => fs::metadata(entry.path())
+                .map(|meta| meta.is_file())
+                .unwrap_or(false),
+            Ok(_) => false,
+            Err(_) => fs::metadata(entry.path())
+                .map(|meta| meta.is_file())
+                .unwrap_or(false),
+        };
         if is_file {
             paths.push(folder.join(entry.file_name()));
         }
@@ -47,7 +55,7 @@ pub fn iter_files(folder: &Path) -> Vec<PathBuf> {
     paths
 }
 
-fn make_asset(path: &Path) -> Option<AssetFile> {
+fn make_asset(path: &Path, stem: String, ext: String) -> Option<AssetFile> {
     let meta = match fs::metadata(as_long_path(path)) {
         Ok(meta) => meta,
         Err(exc) => {
@@ -55,7 +63,6 @@ fn make_asset(path: &Path) -> Option<AssetFile> {
             return None;
         }
     };
-    let name = path_name(path);
     let mtime = match meta.modified() {
         Ok(modified) => match modified.duration_since(UNIX_EPOCH) {
             Ok(duration) => duration.as_secs_f64(),
@@ -64,9 +71,9 @@ fn make_asset(path: &Path) -> Option<AssetFile> {
         Err(_) => 0.0,
     };
     Some(AssetFile {
-        stem: normalise_stem(&name),
-        ext: file_suffix_lower(&name),
-        is_video: is_video_name(&name),
+        stem,
+        is_video: VIDEO_EXTENSIONS.contains(&ext.as_str()),
+        ext,
         mtime,
         size: meta.len(),
         path: path.to_path_buf(),
@@ -82,7 +89,7 @@ fn sort_group_files(group: &mut StemGroup) {
 /// 按文件主干分组；侧车文件跟随同主群，其它扩展名直接忽略。返回按主干排序的分组。
 pub fn group_files(files: &[PathBuf]) -> BTreeMap<String, StemGroup> {
     let mut groups: BTreeMap<String, StemGroup> = BTreeMap::new();
-    let mut sidecars: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    let mut sidecars: BTreeMap<String, Vec<(PathBuf, String)>> = BTreeMap::new();
 
     for path in files {
         let name = path_name(path);
@@ -92,21 +99,28 @@ pub fn group_files(files: &[PathBuf]) -> BTreeMap<String, StemGroup> {
         }
         let ext = file_suffix_lower(&name);
         if is_media_extension(&ext) {
-            if let Some(asset) = make_asset(path) {
-                groups.entry(stem.clone()).or_insert_with(|| StemGroup::new(stem)).files.push(asset);
+            if let Some(asset) = make_asset(path, stem.clone(), ext.clone()) {
+                groups
+                    .entry(stem.clone())
+                    .or_insert_with(|| StemGroup::new(stem))
+                    .files
+                    .push(asset);
             }
         } else if is_sidecar_extension(&ext) {
-            sidecars.entry(stem).or_default().push(path.clone());
+            sidecars
+                .entry(stem)
+                .or_default()
+                .push((path.clone(), ext));
         }
     }
 
-    for (stem, paths) in &sidecars {
+    for (stem, items) in &sidecars {
         // 侧车文件没有对应的素材，留在原地不动。
         let Some(group) = groups.get_mut(stem) else {
             continue;
         };
-        for path in paths {
-            if let Some(asset) = make_asset(path) {
+        for (path, ext) in items {
+            if let Some(asset) = make_asset(path, stem.clone(), ext.clone()) {
                 group.files.push(asset);
             }
         }
@@ -526,5 +540,78 @@ mod tests {
             BTreeSet::from(["SIU0001"])
         );
         assert_eq!(result.candidate_file_count(), 1);
+    }
+
+    // 符号链接创建辅助：Windows / Unix 分别走各自原生 API；无权限创建时返回 Err 由用例跳过。
+    #[cfg(windows)]
+    fn link_file(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+
+    #[cfg(unix)]
+    fn link_file(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+        std::os::unix::fs::symlink(target, link)
+    }
+
+    // #66：iter_files 排除子目录，只收录一层普通文件。
+    #[test]
+    fn test_iter_files_excludes_subdirectories() {
+        let tmp = TempDir::new("iter-subdir");
+        fs::write(tmp.path.join("A1.JPG"), b"x").unwrap();
+        let sub = tmp.path.join("子目录");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(sub.join("A2.JPG"), b"x").unwrap();
+
+        let mut got = iter_files(&tmp.path);
+        got.sort();
+        assert_eq!(got, vec![tmp.path.join("A1.JPG")]);
+    }
+
+    // #66：目录不存在/不可读时返回空表，单条出错不 panic。
+    #[test]
+    fn test_iter_files_missing_dir_returns_empty() {
+        let tmp = TempDir::new("iter-missing");
+        let got = iter_files(&tmp.path.join("不存在"));
+        assert!(got.is_empty());
+    }
+
+    // #66：符号链接到文件仍被收录（跟随语义）；账户无建链权限时跳过并说明。
+    #[test]
+    fn test_iter_files_collects_symlink_to_file() {
+        let tmp = TempDir::new("iter-symlink");
+        let target = tmp.path.join("target.JPG");
+        fs::write(&target, b"x").unwrap();
+        let link = tmp.path.join("link.JPG");
+
+        match link_file(&target, &link) {
+            Ok(()) => {
+                let got = iter_files(&tmp.path);
+                assert!(
+                    got.iter().any(|p| p == &link),
+                    "符号链接到文件应被收录：{got:?}"
+                );
+            }
+            Err(exc) => {
+                eprintln!("跳过符号链接用例（当前账户无法创建符号链接）：{exc}");
+            }
+        }
+    }
+
+    // #66：is_video 由扩展名判定；侧车复用已算 stem/ext。
+    #[test]
+    fn test_group_flags_video_by_extension_and_sidecar_keeps_stem() {
+        let job = Job::new();
+        job.write_files(&["MOV_0001.MP4", "MOV_0001.ARW"], None);
+        job.write_sidecar(&["MOV_0001.xmp"]);
+
+        let result = scan(&job.layout()).unwrap();
+        let files = &result.candidates["MOV_0001"].files;
+
+        let video = files.iter().find(|f| f.ext == ".mp4").expect("MP4 素材");
+        let raw = files.iter().find(|f| f.ext == ".arw").expect("ARW 素材");
+        let sidecar = files.iter().find(|f| f.ext == ".xmp").expect("xmp 侧车");
+        assert!(video.is_video);
+        assert!(!raw.is_video);
+        assert_eq!(sidecar.stem, "MOV_0001");
     }
 }

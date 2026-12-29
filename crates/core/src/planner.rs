@@ -5,7 +5,7 @@
 //! - **同主群不被拆开**：一个文件主干的全部文件一起决定去处（`stem_files`）。
 //! - **视频不参与三分类**：视频的去向只有 `place_video` 一个决定点。
 //!
-//! 这里只做判断：不建目录、不搬文件；唯一的磁盘访问是「目标是否已存在同名文件」（与 Python 一致）。
+//! 这里只做判断：不建目录、不搬文件；磁盘访问只有入口每个分类目录一次「目录是否就绪」，以及目录就绪时逐文件「目标是否已存在同名文件」（与 Python 一致）。
 
 use crate::domain::{
     path_name, AssetFile, Category, Issue, MoveAction, MovePlan, Outcome, ParsedList, StemGroup,
@@ -13,7 +13,7 @@ use crate::domain::{
 use crate::errors::SiungoError;
 use crate::layout::ScanResult;
 use crate::matcher::match_rows;
-use crate::paths::{absolute, path_exists};
+use crate::paths::{absolute, path_exists, path_is_dir};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -48,6 +48,11 @@ pub fn build_plan(
 
     let mut plan = MovePlan::new(scan_result.work_root().to_path_buf(), parsed.path.clone());
     let targets = target_dirs(scan_result);
+    // 每个分类目录只在入口查一次是否就绪；目录不存在时其下不可能有同名文件，逐文件 stat 可跳过。
+    let target_ready: BTreeMap<Category, bool> = targets
+        .iter()
+        .map(|(category, dir)| (*category, path_is_dir(dir)))
+        .collect();
     let matched = match_rows(parsed, &scan_result.candidates, options.fallback_by_time);
     let groups = &scan_result.candidates;
     let placed = &scan_result.placed;
@@ -74,6 +79,7 @@ pub fn build_plan(
                 &mut plan,
                 &stem,
                 &targets,
+                &target_ready,
                 groups,
                 placed,
                 &mut planned,
@@ -90,6 +96,7 @@ pub fn build_plan(
             &stem,
             category,
             &targets[&category],
+            target_ready[&category],
             groups,
             placed,
             &mut planned,
@@ -129,6 +136,7 @@ pub fn build_plan(
                 &mut plan,
                 &row.stem,
                 &targets,
+                &target_ready,
                 groups,
                 placed,
                 &mut planned,
@@ -146,6 +154,7 @@ pub fn build_plan(
             &row.stem,
             category,
             &targets[&category],
+            target_ready[&category],
             groups,
             placed,
             &mut planned,
@@ -190,6 +199,7 @@ pub fn build_plan(
             &mut plan,
             stem,
             &targets,
+            &target_ready,
             groups,
             placed,
             &mut planned,
@@ -208,6 +218,7 @@ pub fn build_plan(
             stem,
             Category::Reject,
             &targets[&Category::Reject],
+            target_ready[&Category::Reject],
             groups,
             placed,
             &mut planned,
@@ -313,6 +324,7 @@ fn place_video(
     plan: &mut MovePlan,
     stem: &str,
     targets: &BTreeMap<Category, PathBuf>,
+    target_ready: &BTreeMap<Category, bool>,
     groups: &BTreeMap<String, StemGroup>,
     placed: &BTreeMap<String, StemGroup>,
     planned: &mut BTreeSet<PathBuf>,
@@ -334,6 +346,7 @@ fn place_video(
         stem,
         Category::Video,
         &targets[&Category::Video],
+        target_ready[&Category::Video],
         groups,
         placed,
         planned,
@@ -358,12 +371,19 @@ fn add_uncovered(plan: &mut MovePlan, groups: &BTreeMap<String, StemGroup>) {
     }
 }
 
+/// 目标是否已被占用：同计划内同名目标，或目录就绪时磁盘上已有同名文件。
+fn target_is_taken(planned: &BTreeSet<PathBuf>, target: &Path, dir_ready: bool) -> bool {
+    planned.contains(target) || (dir_ready && path_exists(target))
+}
+
 /// 把一个同主群的全部文件挂到同一个目标分类下。
+#[allow(clippy::too_many_arguments)]
 fn add_stem_actions(
     plan: &mut MovePlan,
     stem: &str,
     category: Category,
     target_dir: &Path,
+    dir_ready: bool,
     groups: &BTreeMap<String, StemGroup>,
     placed: &BTreeMap<String, StemGroup>,
     planned: &mut BTreeSet<PathBuf>,
@@ -382,7 +402,7 @@ fn add_stem_actions(
             });
             continue;
         }
-        if planned.contains(&target) || path_exists(&target) {
+        if target_is_taken(planned, &target, dir_ready) {
             plan.issues.push(Issue {
                 stem: stem.to_string(),
                 outcome: Outcome::Conflict,
@@ -1133,5 +1153,57 @@ mod tests {
             .issues
             .iter()
             .any(|issue| issue.outcome == Outcome::Ambiguous));
+    }
+
+    // 对应 issue #67：目标分类目录不存在时仍生成动作，且规划器不建目录（目录就绪集合在入口算一次）。
+    #[test]
+    fn test_missing_target_dir_still_generates_actions() {
+        let root = TempRoot::new("missing_dir_actions");
+        write_files(root.path(), &["A1.JPG"], None, b"data");
+        let list = make_list(root.path(), &[("A1.JPG", "精修", "", "")]);
+
+        let plan = plan_for_root(root.path(), &list, PlanOptions::default());
+
+        assert_eq!(plan.actions.len(), 1);
+        let target = &plan.actions[0].target;
+        // 规划器不建目录：规划结束后目标分类目录仍不存在，也不做逐文件磁盘同名查询。
+        assert!(!path_is_dir(target.parent().unwrap()));
+    }
+
+    // 对应 issue #67：目标目录已就绪且存在同名文件时，仍逐文件检查并报 Conflict。
+    #[test]
+    fn test_existing_target_dir_same_name_still_conflict() {
+        let root = TempRoot::new("ready_conflict");
+        write_files(root.path(), &["A1.JPG"], None, b"data");
+        write_files(root.path(), &["A1.JPG"], Some("精修"), b"data");
+        let list = make_list(root.path(), &[("A1.JPG", "精修", "", "")]);
+
+        let plan = plan_for_root(root.path(), &list, PlanOptions::default());
+
+        assert!(plan.actions.is_empty());
+        let outcomes: Vec<Outcome> = plan.issues.iter().map(|issue| issue.outcome).collect();
+        assert!(outcomes.contains(&Outcome::Conflict));
+    }
+
+    // 对应 issue #67：目录未就绪时跳过磁盘同名查询；同计划内已占用目标仍走 planned 冲突。
+    #[test]
+    fn test_target_taken_skips_disk_check_when_dir_not_ready() {
+        let root = TempRoot::new("dir_ready_flag");
+        let target = root.path().join("精修").join("A1.JPG");
+        let planned: BTreeSet<PathBuf> = BTreeSet::new();
+
+        // 目录不存在：不做磁盘同名查询，直接视为未占用。
+        assert!(!target_is_taken(&planned, &target, false));
+
+        // 目录就绪但磁盘上无同名文件：未占用。
+        let ready = root.path().join("精修");
+        fs::create_dir_all(&ready).unwrap();
+        assert!(!target_is_taken(&planned, &target, true));
+
+        // 已被本计划占用：planned 冲突照常命中（与目录是否就绪无关）。
+        let mut planned = planned;
+        planned.insert(target.clone());
+        assert!(target_is_taken(&planned, &target, true));
+        assert!(target_is_taken(&planned, &target, false));
     }
 }

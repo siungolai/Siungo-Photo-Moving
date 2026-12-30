@@ -11,6 +11,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use ureq::tls::{TlsConfig, TlsProvider};
 
 /// 默认更新源（GitHub Releases latest）。调用方可传入覆盖 URL 注入本地 mock。
 pub const DEFAULT_FEED_URL: &str =
@@ -26,6 +27,13 @@ const CHECK_TOTAL_TIMEOUT: Duration = Duration::from_secs(10);
 const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const DOWNLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TOTAL_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// 更新检查与下载共用 TLS 配置：`Cargo.toml` 关闭 ureq 默认 feature 并启用
+/// `native-tls`，而 ureq 的默认 provider 仍是 `Rustls`，便捷入口不会自动选用
+/// `native-tls`，必须显式指定（Windows 走系统 SChannel）。
+fn update_tls_config() -> TlsConfig {
+    TlsConfig::builder().provider(TlsProvider::NativeTls).build()
+}
 
 /// 更新检查失败原因；文案可直接给人看。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,6 +238,7 @@ fn check_update_with_timeouts(
 ) -> Result<UpdateCheck, UpdateError> {
     let request = ureq::get(feed_url)
         .config()
+        .tls_config(update_tls_config())
         .timeout_connect(Some(connect_timeout))
         .timeout_per_call(Some(total_timeout))
         .build();
@@ -304,6 +313,7 @@ fn download_and_verify_with_timeouts(
     let result = (|| -> Result<(), UpdateError> {
         let request = ureq::get(asset_url)
             .config()
+            .tls_config(update_tls_config())
             .timeout_connect(Some(connect_timeout))
             .timeout_per_read(Some(idle_timeout))
             .timeout_per_call(Some(total_timeout))
@@ -451,6 +461,17 @@ mod tests {
 
     const VALID_DIGEST: &str =
         "sha256:b995e3fc63745dce1e2942f099f3eb3379470a7708e0a5ac9868f53f1f9bed57";
+
+    #[test]
+    fn update_tls_config_selects_native_tls() {
+        let config = ureq::config::Config::builder()
+            .tls_config(update_tls_config())
+            .build();
+        assert_eq!(
+            config.tls_config().provider(),
+            ureq::tls::TlsProvider::NativeTls
+        );
+    }
 
     // ------------------------------------------------ 版本比较矩阵
 

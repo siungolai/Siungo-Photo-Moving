@@ -10,6 +10,8 @@
 use siungo_core::update::{
     build_replace_script, check_update, download_and_verify, UpdateInfo, ASSET_NAME,
 };
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -33,6 +35,8 @@ pub const DOWNLOAD_DIR_NAME: &str = "SiungoPhotoMoving-update";
 pub const NEW_EXE_NAME: &str = "SiungoPhotoMoving.exe.new";
 /// 旧 exe 备份文件名（替换脚本回滚用）。
 pub const BACKUP_EXE_NAME: &str = "SiungoPhotoMoving.exe.old";
+/// CREATE_NO_WINDOW：子进程不新建控制台窗口（Windows 进程创建标志，issue #84）。
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// UI → 更新线程的命令。
 #[derive(Debug, Clone)]
@@ -404,18 +408,21 @@ pub fn prepare_replace(current_exe: &Path, downloaded: &Path) -> Result<PathBuf,
 
 /// 拉起隐藏窗口的 PowerShell 替换助手（助手等旧 PID 退出后换入并重启）。
 pub fn launch_helper(script: &Path) -> Result<(), String> {
-    std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-WindowStyle",
-            "Hidden",
-            "-File",
-        ])
-        .arg(script)
-        .spawn()
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-File",
+    ])
+    .arg(script);
+    // GUI 子系统父进程无控制台可继承：CREATE_NO_WINDOW 避免助手拉起时新建控制台黑框（issue #84）。
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.spawn()
         .map_err(|exc| format!("拉起替换助手失败：{exc}"))?;
     Ok(())
 }
@@ -664,5 +671,30 @@ mod tests {
         assert!(controller.mark_install_started());
         assert!(!controller.mark_install_started());
         assert!(controller.install_started);
+    }
+
+    // ---- 子系统与助手控制台窗口守卫（issue #84） ----
+
+    #[test]
+    fn main_entry_links_windows_gui_subsystem_in_release() {
+        let src = include_str!("main.rs");
+        assert!(
+            src.contains("windows_subsystem"),
+            "main.rs 入口应声明 windows_subsystem（release GUI 子系统）"
+        );
+    }
+
+    #[test]
+    fn update_helper_uses_create_no_window_flag() {
+        let src = include_str!("update_ui.rs");
+        let prod = src.split("#[cfg(test)]").next().expect("生产代码段");
+        assert!(
+            prod.contains("creation_flags(CREATE_NO_WINDOW)"),
+            "launch_helper 应为 powershell.exe 追加 CREATE_NO_WINDOW 标志"
+        );
+        assert!(
+            prod.contains("0x0800_0000"),
+            "CREATE_NO_WINDOW 应为 0x08000000"
+        );
     }
 }

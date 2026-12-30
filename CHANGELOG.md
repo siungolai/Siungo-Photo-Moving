@@ -2,32 +2,39 @@
 
 本文件记录产品版本变更；每次版本变更须写版本、日期、变更类型、受影响规则编号、迁移动作（PIPE-VER-002）。
 
-## 未发布 - 2026-12-30
+## 2.1.2 - 2026-12-30
 
 ### 变更类型
 
-patch：缺陷修复，向后兼容，无新增用户功能或破坏性变更；本单不定版，版本号不在此定（是否重发 v2.1.1 另单决定）。
+patch：缺陷修复（#84/#85 发布版 exe 控制台子系统 / 更新助手黑框），向后兼容，无新增用户功能或破坏性变更，按语义化版本升 patch（判定依据 PIPE-VER-001）。版本 `2.1.1` → `2.1.2`。
 
 ### 主要变更
 
-- **发布版 exe 改为 Windows GUI 子系统，更新助手不再弹控制台黑框**（#84）：`main.rs` 声明 release 构建 `windows_subsystem = "windows"`；`update_ui.rs` 的 `launch_helper` 为 `powershell.exe` 追加 `CREATE_NO_WINDOW`（0x08000000）。
+- **发布版 exe 改为 Windows GUI 子系统，更新助手不再弹控制台黑框**（#84/PR #85）：`main.rs` 声明 release 构建 `windows_subsystem = "windows"`；`update_ui.rs` 的 `launch_helper` 为 `powershell.exe` 追加 `CREATE_NO_WINDOW`（0x08000000）。
+- **发布版本面**（#89）：`Cargo.toml`/`Cargo.lock` 升至 `2.1.2`；README/README.en/真机测试流程 M8 版本口径同步；`is_newer_matrix` 补充 `2.1.1 → v2.1.2` 等断言；合并后人工构建 Windows release exe 并发布 `v2.1.2` GitHub Release。
 
 ### 受影响规则编号
 
-- 业务仓库缺陷修复；pipeline-spec 规则无变更，`.pipeline/manifest.yaml` `spec_version` 仍为 `2.1.2`。
+- 业务仓库产品版本变更；pipeline-spec 规则无变更、不适用，本仓库 `.pipeline/manifest.yaml` `spec_version` 仍为 `2.1.2`。
+- 版本与变更记录对应 `PIPE-VER-001`、`PIPE-VER-002`；证据行按 `PIPE-EVID-003`/`PIPE-EVID-004` 落盘。
 
 ### 迁移与兼容
 
-- 配置与数据：配置键、报告格式、搬运行为向后兼容，无需迁移。
-- 已装用户：本单不重发 Release；下一发布版本起 exe 双击启动不再弹出终端窗口。
+- **下载**：从 GitHub Releases 下载 `v2.1.2` 的 `SiungoPhotoMoving.exe`；已装 `v2.1.1` 且 `auto_update` 开启的用户可由自动更新识别 `2.1.2` 并确认后整包替换为 GUI 子系统 exe。Releases 中更早的 `v0.1.x` 是旧 Python 参考实现产物，与本版不对应。
+- **配置与数据**：配置键、报告格式、搬运行为向后兼容，无需迁移；`auto_update` 默认开启语义不变。
+- **不重发 v2.1.1**：依据 #87 Owner 决策（2026-12-30）：原地重发同版本不会触发已装 v2.1.1 用户的自动更新，且需删除重建已发布 tag/Release，风险与成本高于补丁版本；v2.1.1 的 tag/Release 保持原状，本补丁版携带 GUI 子系统修复。
 
 ### 变更 issue / PR 列表
 
-- 缺陷修复：#84（发布版 exe 控制台子系统 / 更新助手黑框；PR 号见本单关联 PR）。
+- 缺陷修复：#84 / PR #85（发布版 exe 控制台子系统 / 更新助手黑框）。
+- 决策记录：#87（不重发 v2.1.1，改发 v2.1.2 补丁版）。
+- 本单：#89（版本面与文档定版 v2.1.2、构建并发布 Windows release；PR 号见本单关联 PR）。
 
 ### 遗留与已知问题
 
-- 已发布 v2.1.1 包仍为控制台子系统；是否重发 Release 另单决定（issue #84 明确不做）。
+- #86：合并后真机在线复验自动更新替换助手无控制台黑框（OPEN）。
+- #88：根目录缺少 `HANDOFF.md` 静态指针（OPEN，#88 独占，不在本单范围）。
+- #10、#5：分支保护与 L3 强制项未落地（OPEN blocked）。
 
 ## 2.1.1 - 2026-12-30
 

@@ -29,9 +29,9 @@ It **only moves files — never deletes, never overwrites**, and always shows a 
 
 ### Option 1 — download the exe
 
-Current version: **v2.1.1** (Rust + eframe/egui desktop build). Grab `SiungoPhotoMoving.exe` from the latest Release **v2.1.1** on the [Releases](https://github.com/siungolai/Siungo-Photo-Moving/releases/latest) page:
+Current version: **v2.1.2** (Rust + eframe/egui desktop build). Grab `SiungoPhotoMoving.exe` from the latest Release **v2.1.2** on the [Releases](https://github.com/siungolai/Siungo-Photo-Moving/releases/latest) page:
 
-1. Grab `SiungoPhotoMoving.exe` from the latest Release **v2.1.1** on [Releases](https://github.com/siungolai/Siungo-Photo-Moving/releases/latest)
+1. Grab `SiungoPhotoMoving.exe` from the latest Release **v2.1.2** on [Releases](https://github.com/siungolai/Siungo-Photo-Moving/releases/latest)
 2. Put it in the shoot folder (next to `待分类/`)
 3. Double-click
 
@@ -189,7 +189,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 `build.ps1` runs clippy and tests, then `cargo build --release --locked`, and copies the release exe into `dist\`. Add `-Clean` to wipe old artefacts (target and dist), `-SkipTests` to skip clippy and tests.
 
-The release artefact is a single `SiungoPhotoMoving.exe`, roughly 15 MiB; the exact byte size and SHA256 are listed for the `v2.1.1` asset on the GitHub Releases page (they may vary slightly by toolchain and platform).
+The release artefact is a single `SiungoPhotoMoving.exe`, roughly 15 MiB; the exact byte size and SHA256 are listed for the `v2.1.2` asset on the GitHub Releases page (they may vary slightly by toolchain and platform).
 
 > The historical Python reference implementation was removed in #22; history is in git.
 

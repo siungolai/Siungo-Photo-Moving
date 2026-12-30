@@ -6,7 +6,7 @@
 use eframe::egui;
 use egui::{ComboBox, RichText, ScrollArea, TextEdit, Window};
 use siungo_core::config::AppConfig;
-use siungo_core::domain::{Category, path_name};
+use siungo_core::domain::{Category, ExecutionResult, path_name};
 use siungo_core::executor::human_size;
 use siungo_core::paths::{executable_dir, path_is_dir};
 use siungo_core::reporter::{issues_detail_lines, summary_lines};
@@ -58,6 +58,19 @@ fn render_issue_lines_with_scroll(ui: &mut egui::Ui, lines: &[String]) -> egui::
             }
         })
         .inner_rect
+}
+
+/// 「需要留意」空提示分支的文案（issue #76 测试兜底，生产渲染处复用同一常量）。
+const ISSUES_EMPTY_LABEL: &str = "没有需要特别留意的事项。";
+
+/// 失败记录提示行：标题 + `  {source}｜{detail}` 记录行，顺序与快照 `result.failed` 一致。
+fn failed_issue_lines(result: &ExecutionResult) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::with_capacity(result.failed.len() + 1);
+    lines.push("以下文件搬运失败，仍留在原处：".to_string());
+    for record in &result.failed {
+        lines.push(format!("  {}｜{}", record.source.display(), record.detail));
+    }
+    lines
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -773,11 +786,7 @@ impl SiungoApp {
     fn render_issues(&self, ui: &mut egui::Ui) {
         if let Some(result) = &self.snapshot.result {
             if !result.failed.is_empty() {
-                let mut lines: Vec<String> = Vec::with_capacity(result.failed.len() + 1);
-                lines.push("以下文件搬运失败，仍留在原处：".to_string());
-                for record in &result.failed {
-                    lines.push(format!("  {}｜{}", record.source.display(), record.detail));
-                }
+                let lines = failed_issue_lines(result);
                 render_issue_lines_with_scroll(ui, &lines);
                 return;
             }
@@ -789,7 +798,7 @@ impl SiungoApp {
             .map(issues_detail_lines)
             .unwrap_or_default();
         if lines.is_empty() {
-            ui.label("没有需要特别留意的事项。");
+            ui.label(ISSUES_EMPTY_LABEL);
         } else {
             render_issue_lines_with_scroll(ui, &lines);
         }
@@ -1489,6 +1498,140 @@ mod tests {
             assert!(
                 button_bottom <= height + 1.0,
                 "窗口 {width}×{height}：80 条提示后操作栏按钮底边 y={button_bottom:.1} 超出窗口高度 {height:.1}，操作栏被挤出窗口"
+            );
+        }
+    }
+
+    /// issue #76：失败记录分支（`result.failed` 非空）——标题与 `  {source}｜{detail}`
+    /// 记录行的文本/顺序不变；多条失败记录时提示区限高，其后操作栏按钮在两档窗口内不被挤出。
+    #[test]
+    fn issues_tab_failed_records_layout_text_and_order() {
+        use egui::{pos2, vec2, CentralPanel, RawInput, Rect};
+        use siungo_core::domain::{Category, ExecutionResult, MoveRecord, Outcome};
+
+        let records: Vec<MoveRecord> = (0..60)
+            .map(|i| MoveRecord {
+                stem: format!("IMG_{i:04}"),
+                category: Category::Retouch,
+                source: PathBuf::from(format!(r"D:\photos\IMG_{i:04}.JPG")),
+                target: PathBuf::from(format!(r"D:\out\精修\IMG_{i:04}.JPG")),
+                outcome: Outcome::Failed,
+                detail: format!("失败原因 {i}：目标目录不可写"),
+            })
+            .collect();
+        let result = ExecutionResult {
+            moved: Vec::new(),
+            failed: records,
+            skipped: Vec::new(),
+            cancelled: false,
+            started_at: String::new(),
+            finished_at: String::new(),
+        };
+
+        // 文本与顺序断言命中生产函数 `failed_issue_lines`：首行标题，其后按快照顺序。
+        let lines = failed_issue_lines(&result);
+        assert_eq!(lines.len(), result.failed.len() + 1);
+        assert_eq!(lines[0], "以下文件搬运失败，仍留在原处：");
+        for (i, record) in result.failed.iter().enumerate() {
+            assert_eq!(
+                lines[i + 1],
+                format!("  {}｜{}", record.source.display(), record.detail)
+            );
+        }
+
+        for (width, height) in [(1040.0f32, 780.0f32), (900.0f32, 660.0f32)] {
+            let ctx = egui::Context::default();
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height));
+            let raw = RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let mut button_bottom = f32::NAN;
+            let mut scroll_height = f32::NAN;
+            let mut available_at_entry = f32::NAN;
+            for _ in 0..2 {
+                let _ = ctx.run(raw.clone(), |ctx| {
+                    CentralPanel::default().show(ctx, |ui| {
+                        ui.vertical(|ui| {
+                            ui.label("选片整理");
+                            ui.separator();
+                            ui.label("工作目录 [选择文件夹…]");
+                            ui.horizontal(|ui| {
+                                let _ = ui.selectable_label(false, "搬运清单");
+                                let _ = ui.selectable_label(true, "需要留意");
+                                let _ = ui.selectable_label(false, "摘要");
+                                let _ = ui.selectable_label(false, "日志");
+                            });
+                            available_at_entry = ui.available_height();
+                            let scroll = render_issue_lines_with_scroll(ui, &lines);
+                            scroll_height = scroll.height();
+                            let button = ui.button("开始搬运");
+                            button_bottom = button.rect.bottom();
+                        });
+                    });
+                });
+            }
+            let height_cap = plan_table_max_height(available_at_entry);
+            assert!(
+                scroll_height <= height_cap + 1.0,
+                "窗口 {width}×{height}：失败记录提示区高度 {scroll_height:.1} 超出滚动上限 {height_cap:.1}"
+            );
+            assert!(
+                button_bottom <= height + 1.0,
+                "窗口 {width}×{height}：失败记录后操作栏按钮底边 y={button_bottom:.1} 超出窗口高度 {height:.1}，操作栏被挤出窗口"
+            );
+        }
+    }
+
+    /// issue #76：空提示分支——`plan` 无明细行时显示「没有需要特别留意的事项。」，
+    /// 文案与操作栏按钮在两档窗口内布局不越界。
+    #[test]
+    fn issues_tab_empty_state_label_and_layout() {
+        use egui::{pos2, vec2, CentralPanel, RawInput, Rect};
+        use siungo_core::domain::MovePlan;
+
+        // 与 render_issues 空分支同口径：plan 为 None 时明细行默认为空。
+        let lines: Vec<String> = None::<&MovePlan>.map(issues_detail_lines).unwrap_or_default();
+        assert!(lines.is_empty());
+        assert_eq!(ISSUES_EMPTY_LABEL, "没有需要特别留意的事项。");
+
+        for (width, height) in [(1040.0f32, 780.0f32), (900.0f32, 660.0f32)] {
+            let ctx = egui::Context::default();
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height));
+            let raw = RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let mut button_bottom = f32::NAN;
+            let mut label_bottom = f32::NAN;
+            for _ in 0..2 {
+                let _ = ctx.run(raw.clone(), |ctx| {
+                    CentralPanel::default().show(ctx, |ui| {
+                        ui.vertical(|ui| {
+                            ui.label("选片整理");
+                            ui.separator();
+                            ui.label("工作目录 [选择文件夹…]");
+                            ui.horizontal(|ui| {
+                                let _ = ui.selectable_label(false, "搬运清单");
+                                let _ = ui.selectable_label(true, "需要留意");
+                                let _ = ui.selectable_label(false, "摘要");
+                                let _ = ui.selectable_label(false, "日志");
+                            });
+                            let label = ui.label(ISSUES_EMPTY_LABEL);
+                            label_bottom = label.rect.bottom();
+                            let button = ui.button("开始搬运");
+                            button_bottom = button.rect.bottom();
+                        });
+                    });
+                });
+            }
+            assert!(
+                label_bottom <= height + 1.0,
+                "窗口 {width}×{height}：空状态文案底边 y={label_bottom:.1} 超出窗口高度 {height:.1}"
+            );
+            assert!(
+                button_bottom <= height + 1.0,
+                "窗口 {width}×{height}：空状态后操作栏按钮底边 y={button_bottom:.1} 超出窗口高度 {height:.1}，操作栏被挤出窗口"
             );
         }
     }

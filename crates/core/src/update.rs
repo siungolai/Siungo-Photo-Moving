@@ -373,10 +373,14 @@ fn temp_sibling(dest: &Path) -> PathBuf {
         .join(format!(".{name}.tmp"))
 }
 
-/// 生成 PowerShell 替换脚本（纯文本，由 app 落盘并执行；落盘时写 UTF-8 BOM）。
+/// 生成 VBScript 替换脚本（纯文本，由 app 落盘为 UTF-16 LE BOM 的 `.vbs` 并由 wscript 执行）。
 ///
-/// 流程：等旧进程退出 → 旧 exe 改名备份 → 新 exe 换入 → 启动新 exe；
-/// 任一步失败回滚备份并记录错误。路径按 PowerShell 单引号字符串转义。
+/// 流程：等旧进程退出 → 旧 exe 改名备份 → 新 exe 换入 → 可见启动新 exe；
+/// 任一步失败回滚备份并以退出码区分错误。路径按 VBS 双引号字符串转义（内部 `"` 翻倍）。
+///
+/// 选 wscript/VBS 而非 powershell：wscript.exe 是 Windows GUI 子系统脚本宿主，不挂 conhost
+/// 控制台进程（#86 真机复验确认）；powershell 是控制台子进程，即便 `CREATE_NO_WINDOW` 仍会
+/// 派生隐藏 conhost。
 ///
 /// `wait_pid` 为 `Some(pid)` 时先等待该进程退出；`None` 不等待。
 pub fn build_replace_script(
@@ -385,38 +389,51 @@ pub fn build_replace_script(
     backup_exe: &str,
     wait_pid: Option<u32>,
 ) -> String {
-    let old = ps_single_quoted(old_exe);
-    let new = ps_single_quoted(new_exe);
-    let backup = ps_single_quoted(backup_exe);
+    let old = vbs_double_quoted(old_exe);
+    let new = vbs_double_quoted(new_exe);
+    let backup = vbs_double_quoted(backup_exe);
     let wait_pid = wait_pid.unwrap_or(0);
 
     format!(
-        "# 由 siungo-core 生成：替换正在运行的旧 exe（落盘时写 UTF-8 BOM）。\r\n\
-$ErrorActionPreference = 'Stop'\r\n\
-$old = {old}\r\n\
-$new = {new}\r\n\
-$backup = {backup}\r\n\
-$waitPid = {wait_pid}\r\n\
-if ($waitPid -gt 0) {{\r\n\
-    while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{\r\n\
-        Start-Sleep -Milliseconds 200\r\n\
-    }}\r\n\
-}}\r\n\
-try {{\r\n\
-    Move-Item -Force $old $backup\r\n\
-    Move-Item -Force $new $old\r\n\
-    Start-Process -FilePath $old\r\n\
-}} catch {{\r\n\
-    if (Test-Path $backup) {{ Move-Item -Force $backup $old }}\r\n\
-    Write-Error $_.Exception.Message\r\n\
-    exit 1\r\n\
-}}\r\n"
+        "' 由 siungo-core 生成：替换正在运行的旧 exe（app 落盘为 UTF-16 LE BOM 的 .vbs）。\r\n\
+Option Explicit\r\n\
+Dim oldPath, newPath, backupPath, waitPid, fso, wmi, proc, shell\r\n\
+oldPath = {old}\r\n\
+newPath = {new}\r\n\
+backupPath = {backup}\r\n\
+waitPid = {wait_pid}\r\n\
+Set fso = CreateObject(\"Scripting.FileSystemObject\")\r\n\
+If waitPid > 0 Then\r\n\
+    Set wmi = GetObject(\"winmgmts:\")\r\n\
+    Do\r\n\
+        Set proc = wmi.ExecQuery(\"SELECT ProcessId FROM Win32_Process WHERE ProcessId=\" & waitPid)\r\n\
+        If proc.Count = 0 Then Exit Do\r\n\
+        WScript.Sleep 200\r\n\
+    Loop\r\n\
+    Set proc = Nothing\r\n\
+    Set wmi = Nothing\r\n\
+End If\r\n\
+On Error Resume Next\r\n\
+If fso.FileExists(oldPath) Then\r\n\
+    If fso.FileExists(backupPath) Then fso.DeleteFile backupPath\r\n\
+    fso.MoveFile oldPath, backupPath\r\n\
+End If\r\n\
+If Err.Number <> 0 Then WScript.Quit 2\r\n\
+fso.MoveFile newPath, oldPath\r\n\
+If Err.Number <> 0 Then\r\n\
+    If fso.FileExists(backupPath) Then fso.MoveFile backupPath, oldPath\r\n\
+    WScript.Quit 3\r\n\
+End If\r\n\
+On Error Goto 0\r\n\
+Set shell = CreateObject(\"WScript.Shell\")\r\n\
+shell.Run \"\"\"\" & oldPath & \"\"\"\", 1, False\r\n\
+WScript.Quit 0\r\n"
     )
 }
 
-/// 把路径转成 PowerShell 单引号字符串：单引号翻倍转义。
-fn ps_single_quoted(path: &str) -> String {
-    format!("'{}'", path.replace('\'', "''"))
+/// 把路径转成 VBS 双引号字符串：内部双引号翻倍转义；反斜杠与单引号原样保留。
+fn vbs_double_quoted(path: &str) -> String {
+    format!("\"{}\"", path.replace('"', "\"\""))
 }
 
 /// 把 ureq 错误归一成 [`UpdateError`]。
@@ -751,25 +768,25 @@ mod tests {
             "C:\\Program Files\\Siungo\\SiungoPhotoMoving.exe.old",
             Some(12345),
         );
-        assert!(script.contains("$old = 'C:\\Program Files\\Siungo\\SiungoPhotoMoving.exe'"));
-        assert!(script.contains("$new = 'C:\\Temp\\SiungoPhotoMoving-new.exe'"));
-        assert!(script.contains("$backup = 'C:\\Program Files\\Siungo\\SiungoPhotoMoving.exe.old'"));
-        assert!(script.contains("$waitPid = 12345"));
-        assert!(script.contains("Get-Process -Id $waitPid"));
-        assert!(script.contains("Move-Item -Force $old $backup"));
-        assert!(script.contains("Move-Item -Force $new $old"));
-        assert!(script.contains("Start-Process -FilePath $old"));
-        assert!(script.contains("Move-Item -Force $backup $old"));
+        assert!(script.contains("oldPath = \"C:\\Program Files\\Siungo\\SiungoPhotoMoving.exe\""));
+        assert!(script.contains("newPath = \"C:\\Temp\\SiungoPhotoMoving-new.exe\""));
+        assert!(script.contains("backupPath = \"C:\\Program Files\\Siungo\\SiungoPhotoMoving.exe.old\""));
+        assert!(script.contains("waitPid = 12345"));
+        assert!(script.contains("Win32_Process WHERE ProcessId="));
+        assert!(script.contains("fso.MoveFile oldPath, backupPath"));
+        assert!(script.contains("fso.MoveFile newPath, oldPath"));
+        assert!(script.contains("fso.MoveFile backupPath, oldPath"));
+        assert!(script.contains("shell.Run"));
     }
 
     #[test]
     fn replace_script_escapes_chinese_spaces_and_quote() {
-        let old = "D:\\照片 整理\\SiungoPhotoMoving'.exe";
+        let old = "D:\\照片 整理\\O'Brien\".exe";
         let script = build_replace_script(old, "D:\\新.exe", "D:\\备份.old", None);
-        // 单引号翻倍；中文与空格原样保留。
-        assert!(script.contains("$old = 'D:\\照片 整理\\SiungoPhotoMoving''.exe'"));
-        assert!(script.contains("$waitPid = 0"));
-        assert!(script.contains("Write-Error $_.Exception.Message"));
+        // VBS 双引号翻倍；单引号、中文与空格原样保留在双引号字符串内。
+        assert!(script.contains("oldPath = \"D:\\照片 整理\\O'Brien\"\".exe\""));
+        assert!(script.contains("waitPid = 0"));
+        assert!(script.contains("On Error Resume Next"));
     }
 
     #[test]

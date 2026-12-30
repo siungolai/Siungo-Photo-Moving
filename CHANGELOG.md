@@ -2,6 +2,33 @@
 
 本文件记录产品版本变更；每次版本变更须写版本、日期、变更类型、受影响规则编号、迁移动作（PIPE-VER-002）。
 
+## 未发布 - 2026-12-30
+
+### 变更类型
+
+patch：缺陷修复（#86 更新助手隐藏 conhost 不符合项），向后兼容，无新增用户功能或破坏性变更；版本号随下次定版一并升 patch（判定依据 PIPE-VER-001）。
+
+### 主要变更
+
+- **更新助手由 `powershell.exe` 改为 `wscript.exe` + VBScript**（#86）：`siungo-core` `build_replace_script` 生成 UTF-16 VBScript 替换脚本（等旧 PID 退出 → old→backup → new→old → 失败回滚 backup→old → 可见重启新 exe）；`siungo-photo-moving` `prepare_replace` 写 `.vbs`（UTF-16 LE BOM），`launch_helper` 以 `wscript.exe //B //Nologo` 拉起。wscript 是 Windows GUI 子系统脚本宿主，不分配控制台、不派生 conhost；旧 powershell 为控制台子进程，即便 `CREATE_NO_WINDOW` 仍挂隐藏 conhost，真机复验不符合「无 conhost.exe、无控制台黑框」口径。
+
+### 受影响规则编号
+
+- 业务仓库缺陷修复；pipeline-spec 规则无变更、不适用，本仓库 `.pipeline/manifest.yaml` `spec_version` 仍为 `2.1.2`。
+- 证据行按 `PIPE-EVID-003`/`PIPE-EVID-004` 落盘。
+
+### 迁移与兼容
+
+- 配置键、报告格式、搬运行为与自动更新链路向后兼容，无需迁移；替换脚本由 `.ps1` 改为 `.vbs`，临时目录残留旧 `.ps1` 不影响功能。
+
+### 变更 issue / PR 列表
+
+- 缺陷修复：#86（更新助手 wscript/VBScript 无 conhost 真机复验；PR 号见本单关联 PR）。
+
+### 遗留与已知问题
+
+- #10、#5：分支保护与 L3 强制项未落地（OPEN blocked）。
+
 ## 2.1.2 - 2026-12-30
 
 ### 变更类型

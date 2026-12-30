@@ -374,8 +374,9 @@ fn send(ctx: &egui::Context, tx: &Sender<UpdateEvent>, event: UpdateEvent) {
     ctx.request_repaint();
 }
 
-/// 替换前准备：清理残留 `.new`、把已校验资产复制到 exe 同目录、写出 UTF-8 BOM
-/// 的 PowerShell 替换脚本。成功返回脚本路径；失败返回可展示的原因。
+/// 替换前准备：清理残留 `.new`、把已校验资产复制到 exe 同目录、写出 UTF-16 LE BOM
+/// 的 VBScript 替换脚本（由 wscript GUI 宿主执行，不挂 conhost，issue #86）。
+/// 成功返回脚本路径；失败返回可展示的原因。
 pub fn prepare_replace(current_exe: &Path, downloaded: &Path) -> Result<PathBuf, String> {
     let exe_dir = current_exe
         .parent()
@@ -392,34 +393,28 @@ pub fn prepare_replace(current_exe: &Path, downloaded: &Path) -> Result<PathBuf,
 
     let dir = download_dir();
     std::fs::create_dir_all(&dir).map_err(|exc| format!("创建脚本目录失败：{exc}"))?;
-    let script = dir.join(format!("replace-{}.ps1", std::process::id()));
+    let script = dir.join(format!("replace-{}.vbs", std::process::id()));
     let body = build_replace_script(
         &current_exe.display().to_string(),
         &new_exe.display().to_string(),
         &backup.display().to_string(),
         Some(std::process::id()),
     );
-    // UTF-8 BOM：PowerShell 5.1 无 BOM 时按 ANSI 读取中文路径会乱码。
-    let mut bytes = Vec::from([0xEF, 0xBB, 0xBF]);
-    bytes.extend_from_slice(body.as_bytes());
+    // UTF-16 LE BOM（FF FE）：wscript 按 Unicode 读取，中文路径不会乱码。
+    let mut bytes = Vec::from([0xFF, 0xFE]);
+    bytes.extend(body.encode_utf16().flat_map(u16::to_le_bytes));
     std::fs::write(&script, bytes).map_err(|exc| format!("写替换脚本失败：{exc}"))?;
     Ok(script)
 }
 
-/// 拉起隐藏窗口的 PowerShell 替换助手（助手等旧 PID 退出后换入并重启）。
+/// 拉起 wscript GUI 宿主执行 VBScript 替换助手（等旧 PID 退出后换入，并可见重启新 exe）。
 pub fn launch_helper(script: &Path) -> Result<(), String> {
-    let mut cmd = std::process::Command::new("powershell.exe");
-    cmd.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-WindowStyle",
-        "Hidden",
-        "-File",
-    ])
-    .arg(script);
-    // GUI 子系统父进程无控制台可继承：CREATE_NO_WINDOW 避免助手拉起时新建控制台黑框（issue #84）。
+    // wscript.exe 是 Windows GUI 子系统脚本宿主：本身不分配控制台、不派生 conhost
+    // （#86 真机复验确认）。`//B` 批处理模式无弹窗，`//Nologo` 不显示首屏标志。
+    let mut cmd = std::process::Command::new("wscript.exe");
+    cmd.args(["//B", "//Nologo"]).arg(script);
+    // 防御性保留 CREATE_NO_WINDOW：父进程为 GUI 子系统无可继承控制台，标志位避免任何
+    // 子进程误分配控制台窗口（issue #84）。
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd.spawn()
@@ -685,16 +680,52 @@ mod tests {
     }
 
     #[test]
-    fn update_helper_uses_create_no_window_flag() {
+    fn update_helper_uses_wscript_and_create_no_window_flag() {
         let src = include_str!("update_ui.rs");
         let prod = src.split("#[cfg(test)]").next().expect("生产代码段");
         assert!(
+            prod.contains("Command::new(\"wscript.exe\")"),
+            "助手应为 wscript.exe GUI 宿主"
+        );
+        assert!(prod.contains("\"//B\""), "wscript 应带 //B 批处理模式");
+        assert!(prod.contains("\"//Nologo\""), "wscript 应带 //Nologo");
+        assert!(
             prod.contains("creation_flags(CREATE_NO_WINDOW)"),
-            "launch_helper 应为 powershell.exe 追加 CREATE_NO_WINDOW 标志"
+            "launch_helper 应保留 CREATE_NO_WINDOW 防御标志"
         );
         assert!(
             prod.contains("0x0800_0000"),
             "CREATE_NO_WINDOW 应为 0x08000000"
         );
+    }
+
+    #[test]
+    fn prepare_replace_writes_vbs_utf16le_bom() {
+        let tmp = std::env::temp_dir().join("siungo-86-prepare-test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let current = tmp.join("SiungoPhotoMoving.exe");
+        let downloaded = tmp.join("downloaded.exe");
+        std::fs::write(&downloaded, b"dummy").unwrap();
+
+        let script = prepare_replace(&current, &downloaded).expect("准备替换脚本应成功");
+        assert_eq!(
+            script.extension().and_then(|e| e.to_str()),
+            Some("vbs"),
+            "脚本应为 .vbs"
+        );
+        let bytes = std::fs::read(&script).unwrap();
+        assert_eq!(&bytes[..2], &[0xFF, 0xFE], "应为 UTF-16 LE BOM");
+        let body: Vec<u16> = bytes[2..]
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        let text = String::from_utf16_lossy(&body);
+        assert!(text.contains("Option Explicit"));
+        assert!(text.contains("Set fso = CreateObject(\"Scripting.FileSystemObject\")"));
+        assert!(text.contains(current.display().to_string().as_str()));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::remove_file(&script);
     }
 }

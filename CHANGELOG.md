@@ -2,6 +2,45 @@
 
 本文件记录产品版本变更；每次版本变更须写版本、日期、变更类型、受影响规则编号、迁移动作（PIPE-VER-002）。
 
+## 2.1.1 - 2026-12-30
+
+### 变更类型
+
+patch：缺陷修复与性能/重构优化（#65/#69 为 P1 缺陷修复，#66/#67/#68 为扫描、计划与日志性能改进），向后兼容，无新增用户功能或破坏性变更，按语义化版本升 patch（判定依据 PIPE-VER-001）。版本 `2.1.0` → `2.1.1`。
+
+### 主要变更
+
+- **时间兜底不再抢占后缀已认领主干**（#65/PR #70）：`siungo-core` 匹配器 `time_index` 排除条件追加 `by_stem_suffix`，修复按拍摄时间兜底时可能抢占其他主干后缀文件的问题。
+- **扫描阶段单次 stat 与归一化复用**（#66/PR #71）：`scanner.rs` 用 `file_type()` 复用元数据、`make_asset` 复用 stem/ext；本地基准 scan P50 536.40 → 271.64 ms（−49.4%）。
+- **首次计划按目录就绪集合跳过逐文件 stat**（#67/PR #74）：`planner.rs` 按分类目录各一次 `path_is_dir` 下传就绪集合，目标目录不存在时不再逐文件 `path_exists`；本地基准 build_plan P50 255.413 → 59.288 ms（−76.8%）。
+- **日志去除逐行 fsync，滚动缓冲改 O(1) VecDeque**（#68/PR #73）：`logging.rs` 删除每行 `sync_all`，`LogBuffer` 改为 `Arc<Mutex<VecDeque<String>>>` + `pop_front()`。
+- **「需要留意」页签提示行加入滚动区**（#69/PR #75）：`app.rs` 抽取 `render_issue_lines_with_scroll`，提示行（含执行失败记录分支）使用 `ScrollArea::vertical().max_height(plan_table_max_height(...))`，80+ 条提示时不再把底部操作栏挤出窗口。
+- **发布版本面**（#77）：`Cargo.toml`/`Cargo.lock` 升至 `2.1.1`；README/README.en/真机测试流程 M8 版本口径同步；`is_newer_matrix` 补充 `2.1.0 → v2.1.1` 等断言；发布 Windows release exe 与 `v2.1.1` GitHub Release。
+
+### 受影响规则编号
+
+- 业务仓库产品版本变更；pipeline-spec 规则无变更、不适用，本仓库 `.pipeline/manifest.yaml` `spec_version` 仍为 `2.1.2`。
+- 版本与变更记录对应 `PIPE-VER-001`、`PIPE-VER-002`；证据行按 `PIPE-EVID-003`/`PIPE-EVID-004` 落盘。
+
+### 迁移与兼容
+
+- **下载**：从 GitHub Releases 下载 `v2.1.1` 的 `SiungoPhotoMoving.exe`；已装 `v2.1.0` 且 `auto_update` 开启的用户可由自动更新识别 `2.1.1` 并确认后整包替换。Releases 中更早的 `v0.1.x` 是旧 Python 参考实现产物，与本版不对应。
+- **配置与数据**：配置键、报告格式、搬运行为均向后兼容，无需迁移；`auto_update` 默认开启语义不变。
+- **更新源**：默认 GitHub Releases latest；`SIUNGO_UPDATE_FEED_URL` 仍仅供测试覆盖。
+
+### 变更 issue / PR 列表
+
+- 缺陷修复：#65 / PR #70（时间兜底抢占后缀已认领主干）、#69 / PR #75（「需要留意」页签滚动区，操作栏保持可见）。
+- 性能/重构：#66 / PR #71（扫描单次 stat）、#67 / PR #74（计划目录就绪集合）、#68 / PR #73（日志去 fsync / VecDeque）。
+- 本单：#77（版本面与文档定版 v2.1.1、构建并发布 Windows release；PR 号见本单关联 PR）。
+
+### 遗留与已知问题
+
+- #72：#66 引入的文档行号偏移（OPEN，st/intake）。
+- #76：#69 失败记录分支与空提示状态回归用例补充（OPEN，st/intake）。
+- #50 / open PR #62：README.en 全量版本口径同步（OPEN）。
+- #10、#5：分支保护与 L3 强制项未落地（OPEN blocked）。
+
 ## 2.1.0 - 2026-12-27
 
 ### 变更类型

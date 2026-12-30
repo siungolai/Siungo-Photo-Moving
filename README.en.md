@@ -29,6 +29,8 @@ It **only moves files — never deletes, never overwrites**, and always shows a 
 
 ### Option 1 — download the exe
 
+Current version: **v2.1.1**. Grab `SiungoPhotoMoving.exe` from the latest [Releases](https://github.com/siungolai/Siungo-Photo-Moving/releases/latest) page:
+
 1. Grab `SiungoPhotoMoving.exe` from Releases
 2. Put it in the shoot folder (next to `待分类/`)
 3. Double-click

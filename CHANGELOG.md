@@ -16,6 +16,7 @@ patch：缺陷修复与性能/重构优化（#65/#69 为 P1 缺陷修复，#66/#
 - **日志去除逐行 fsync，滚动缓冲改 O(1) VecDeque**（#68/PR #73）：`logging.rs` 删除每行 `sync_all`，`LogBuffer` 改为 `Arc<Mutex<VecDeque<String>>>` + `pop_front()`。
 - **「需要留意」页签提示行加入滚动区**（#69/PR #75）：`app.rs` 抽取 `render_issue_lines_with_scroll`，提示行（含执行失败记录分支）使用 `ScrollArea::vertical().max_height(plan_table_max_height(...))`，80+ 条提示时不再把底部操作栏挤出窗口。
 - **发布版本面**（#77）：`Cargo.toml`/`Cargo.lock` 升至 `2.1.1`；README/README.en/真机测试流程 M8 版本口径同步；`is_newer_matrix` 补充 `2.1.0 → v2.1.1` 等断言；发布 Windows release exe 与 `v2.1.1` GitHub Release。
+- **真实 HTTPS 更新检查/下载显式选择 NativeTls**（#79/PR #80）：`update.rs` 两处 ureq 请求显式配置 `TlsProvider::NativeTls`，修复真实 GitHub 更新源因 `ureq` 默认 `Rustls` provider 未启用 `rustls` feature 而报 TLS 错误的问题（v2.1.0→v2.1.1 自动更新可在真实源工作）。
 
 ### 受影响规则编号
 
@@ -30,7 +31,7 @@ patch：缺陷修复与性能/重构优化（#65/#69 为 P1 缺陷修复，#66/#
 
 ### 变更 issue / PR 列表
 
-- 缺陷修复：#65 / PR #70（时间兜底抢占后缀已认领主干）、#69 / PR #75（「需要留意」页签滚动区，操作栏保持可见）。
+- 缺陷修复：#65 / PR #70（时间兜底抢占后缀已认领主干）、#69 / PR #75（「需要留意」页签滚动区，操作栏保持可见）、#79 / PR #80（真实 HTTPS 更新检查/下载显式选择 NativeTls）。
 - 性能/重构：#66 / PR #71（扫描单次 stat）、#67 / PR #74（计划目录就绪集合）、#68 / PR #73（日志去 fsync / VecDeque）。
 - 本单：#77（版本面与文档定版 v2.1.1、构建并发布 Windows release；PR 号见本单关联 PR）。
 

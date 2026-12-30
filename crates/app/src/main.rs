@@ -3,6 +3,10 @@
 //! 界面只做「画快照、转发动作」；扫描、解析、出计划、搬运、报告等规则全部在
 //! `siungo_core`（对应 ADR 0003：界面不拥有规则）。
 
+// 仅 Windows release 链接为 GUI 子系统：双击启动不弹控制台终端窗口（issue #84）。
+// debug 构建保留 console 子系统便于本地调试输出；非 Windows 目标不展开该属性。
+#![cfg_attr(windows, cfg_attr(not(debug_assertions), windows_subsystem = "windows"))]
+
 mod app;
 mod fonts;
 mod logging;

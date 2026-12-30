@@ -3025,7 +3025,7 @@ checksum = "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5"
 
 [[package]]
 name = "siungo-core"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "chrono",
  "csv",
@@ -3041,7 +3041,7 @@ dependencies = [
 
 [[package]]
 name = "siungo-photo-moving"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "chrono",
  "eframe",

@@ -171,7 +171,7 @@ pub fn app_data_dir() -> PathBuf {
 ///
 /// 候选顺序与 [`app_data_dir_with_probe`] 一致：APPDATA `SiungoPhotoMoving\logs` 优先，
 /// exe 旁隐藏目录 `.<APP_NAME>\logs` 兜底；主候选 logs 子目录不可写时回退兜底；
-/// 两处都不可写仍交出主候选路径，由调用方容忍写失败——绝不抛异常。
+/// 两处都不可写仍交出最后一个（兜底）候选路径，由调用方容忍写失败——绝不抛异常。
 fn log_dir_with_probe(
     appdata: Option<&OsStr>,
     exe_dir: &Path,

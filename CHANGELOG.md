@@ -6,13 +6,14 @@
 
 ### 变更类型
 
-patch：缺陷修复（#86 更新助手隐藏 conhost 不符合项），向后兼容，无新增用户功能或破坏性变更；版本号随下次定版一并升 patch（判定依据 PIPE-VER-001）。
+patch：缺陷修复与诊断可观测性加固（#86 更新助手隐藏 conhost 不符合项；#94 日志落盘失败页签告警；#95 app_data_dir 可写探测回退；#96 搬运失败详情补失败阶段与目标路径），向后兼容，无新增用户功能或破坏性变更；版本号随下次定版一并升 patch（判定依据 PIPE-VER-001）。
 
 ### 主要变更
 
 - **更新助手由 `powershell.exe` 改为 `wscript.exe` + VBScript**（#86）：`siungo-core` `build_replace_script` 生成 UTF-16 VBScript 替换脚本（等旧 PID 退出 → old→backup → new→old → 失败回滚 backup→old → 可见重启新 exe）；`siungo-photo-moving` `prepare_replace` 写 `.vbs`（UTF-16 LE BOM），`launch_helper` 以 `wscript.exe //B //Nologo` 拉起。wscript 是 Windows GUI 子系统脚本宿主，不分配控制台、不派生 conhost；旧 powershell 为控制台子进程，即便 `CREATE_NO_WINDOW` 仍挂隐藏 conhost，真机复验不符合「无 conhost.exe、无控制台黑框」口径。
 - **搬运失败详情补充失败阶段与目标路径**（#96）：`executor.rs` 两处 `Outcome::Failed` 分支 detail 改为 `创建目标目录失败（<父目录>）：OSError: <详情>` / `移动文件失败（→ <目标>）：OSError: <详情>`，失败记录行可区分建目录与搬运阶段并定位目标路径；搬运行为、`Outcome` 分类、冲突文案与提示行格式不变。
 - **`app_data_dir` 候选判定增加可写探测**（#95）：`siungo-core` `app_data_dir_with` 在 `create_dir_all` 成功后再创建唯一名临时探测文件验证可写；`%APPDATA%` 目录已存在但不可写时继续回退 exe 目录 `.SiungoPhotoMoving`，全部候选不可写仍返回最后候选、不抛异常。候选顺序、目录名与配置格式不变。
+- **日志落盘失败在「日志」页签明确提示**（#94）：`logging::init` 返回带 `path` 与 `error` 的 `LogInit` 结构体，把目录创建 / 文件创建失败的 `io::Error` 转成可读原因；`SiungoApp` 增加 `log_error` 字段；「日志」页签抽出纯函数 `log_header_line`，未落盘时显示「本次运行日志未能写入文件：<原因>」，内存缓冲照常回显，不弹窗、不阻塞启动。
 
 ### 受影响规则编号
 
@@ -28,6 +29,7 @@ patch：缺陷修复（#86 更新助手隐藏 conhost 不符合项），向后�
 - 缺陷修复：#86（更新助手 wscript/VBScript 无 conhost 真机复验；PR 号见本单关联 PR）。
 - 诊断文案：#96（搬运失败详情补失败阶段与目标路径；PR 号见本单关联 PR）。
 - 缺陷修复：#95（`app_data_dir` 可写探测，APPDATA 不可写时回退 exe 目录；PR 号见本单关联 PR）。
+- 缺陷修复：#94（日志落盘失败在「日志」页签告警；PR 号见本单关联 PR）。
 
 ### 遗留与已知问题
 

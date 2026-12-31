@@ -16,7 +16,7 @@ mod worker;
 
 fn main() -> eframe::Result<()> {
     let log_buffer = logging::shared_buffer();
-    let log_path = logging::init(log_buffer.clone());
+    let log_init = logging::init(log_buffer.clone());
 
     log::info!(
         "选片整理 v{} 启动",
@@ -27,6 +27,13 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "选片整理 · Siungo Photo Moving",
         native_options,
-        Box::new(|cc| Ok(Box::new(app::SiungoApp::new(cc, log_buffer, log_path)))),
+        Box::new(|cc| {
+            Ok(Box::new(app::SiungoApp::new(
+                cc,
+                log_buffer,
+                log_init.path,
+                log_init.error,
+            )))
+        }),
     )
 }

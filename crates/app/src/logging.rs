@@ -73,26 +73,54 @@ impl Log for AppLogger {
     fn flush(&self) {}
 }
 
-/// 安装全局 logger，返回实际写出的日志文件路径（打不开文件时为 `None`）。
-pub fn init(buffer: LogBuffer) -> Option<PathBuf> {
+/// 日志安装结果：成功给出落盘文件路径；未落盘给出可读失败原因，
+/// 内存环形缓冲在两种情况下都照常可供界面回显。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogInit {
+    /// 实际写出的日志文件路径；未落盘时为 `None`。
+    pub path: Option<PathBuf>,
+    /// 未落盘的可读原因；成功时为 `None`。
+    pub error: Option<String>,
+}
+
+/// 安装全局 logger，返回实际写出的日志文件路径与未落盘原因（issue #94）。
+pub fn init(buffer: LogBuffer) -> LogInit {
     let dir = log_dir();
-    if std::fs::create_dir_all(&dir).is_err() {
-        return None;
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return LogInit {
+            path: None,
+            error: Some(format!("创建日志目录失败：{e}")),
+        };
     }
     let stamp = Local::now().format("%Y%m%d_%H%M%S").to_string();
     let path = dir.join(format!("{stamp}.log"));
-    let file = File::create(&path).ok();
-    let has_file = file.is_some();
-    let logger = AppLogger {
-        file: Mutex::new(file),
-        buffer: buffer.clone(),
-    };
-    let _ = log::set_boxed_logger(Box::new(logger));
-    log::set_max_level(LevelFilter::Info);
-    if has_file {
-        Some(path)
-    } else {
-        None
+    match File::create(&path) {
+        Ok(file) => {
+            let logger = AppLogger {
+                file: Mutex::new(Some(file)),
+                buffer: buffer.clone(),
+            };
+            let _ = log::set_boxed_logger(Box::new(logger));
+            log::set_max_level(LevelFilter::Info);
+            LogInit {
+                path: Some(path),
+                error: None,
+            }
+        }
+        Err(e) => {
+            // 文件打不开时仍安装 buffer-only logger：内存缓冲照常回显，
+            // 失败原因随 [`LogInit`] 交给界面在「日志」页签明确提示。
+            let logger = AppLogger {
+                file: Mutex::new(None),
+                buffer: buffer.clone(),
+            };
+            let _ = log::set_boxed_logger(Box::new(logger));
+            log::set_max_level(LevelFilter::Info);
+            LogInit {
+                path: None,
+                error: Some(format!("创建日志文件失败：{e}")),
+            }
+        }
     }
 }
 

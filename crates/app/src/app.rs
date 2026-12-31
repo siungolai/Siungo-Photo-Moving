@@ -46,6 +46,17 @@ fn plan_table_max_height(available_height: f32) -> f32 {
     (available_height - ACTION_BAR_RESERVED_HEIGHT).max(PLAN_TABLE_MIN_HEIGHT)
 }
 
+/// 「日志」页签顶部状态行：落盘成功显示文件路径；未落盘显示失败原因；
+/// 两者都缺失时返回 `None`（防御分支，issue #94）。
+fn log_header_line(log_path: &Option<PathBuf>, log_error: &Option<String>) -> Option<String> {
+    match log_path {
+        Some(path) => Some(format!("本次运行日志：{}", path.display())),
+        None => log_error
+            .as_ref()
+            .map(|err| format!("本次运行日志未能写入文件：{err}")),
+    }
+}
+
 /// 「需要留意」提示行的渲染容器：与搬运清单表格同一口径，在视口剩余高度内为
 /// 底部操作栏预留位置，条目多时在滚动区内部滚动，不再把操作栏挤出窗口（issue #69）。
 fn render_issue_lines_with_scroll(ui: &mut egui::Ui, lines: &[String]) -> egui::Rect {
@@ -166,6 +177,7 @@ pub struct SiungoApp {
     active_tab: Tab,
     log_lines: LogBuffer,
     log_path: Option<PathBuf>,
+    log_error: Option<String>,
     palette: Palette,
     appearance: String,
 
@@ -357,6 +369,7 @@ impl SiungoApp {
         cc: &eframe::CreationContext<'_>,
         log_lines: LogBuffer,
         log_path: Option<PathBuf>,
+        log_error: Option<String>,
     ) -> Self {
         let settings = AppConfig::load(None);
         let appearance = settings.appearance.clone();
@@ -412,6 +425,7 @@ impl SiungoApp {
             active_tab: Tab::Plan,
             log_lines,
             log_path,
+            log_error,
             palette,
             appearance,
             update,
@@ -828,8 +842,8 @@ impl SiungoApp {
     }
 
     fn render_log(&self, ui: &mut egui::Ui) {
-        if let Some(path) = &self.log_path {
-            ui.label(format!("本次运行日志：{}", path.display()));
+        if let Some(line) = log_header_line(&self.log_path, &self.log_error) {
+            ui.label(line);
         }
         let lines = self.log_lines.lock().unwrap_or_else(|guard| guard.into_inner());
         ScrollArea::vertical().show(ui, |ui| {
@@ -1870,5 +1884,33 @@ mod tests {
         let again = AppConfig::load(Some(&path));
         assert!(again.auto_update);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// issue #94：日志成功落盘时，页签顶部状态行显示日志文件路径。
+    #[test]
+    fn log_header_line_shows_path_when_log_persisted() {
+        let path = PathBuf::from("C:\\logs\\20261231_120000.log");
+        let line = log_header_line(&Some(path.clone()), &None);
+        assert_eq!(
+            line.as_deref(),
+            Some("本次运行日志：C:\\logs\\20261231_120000.log")
+        );
+    }
+
+    /// issue #94：日志未落盘（目录不可写 / 权限被拒等）时，页签顶部状态行显示失败原因，
+    /// 不再只有内存缓冲而无任何告警。
+    #[test]
+    fn log_header_line_shows_reason_when_log_not_persisted() {
+        let err = "Access to the path is denied.".to_string();
+        let line = log_header_line(&None, &Some(err.clone()))
+            .expect("未落盘时应显示告警行");
+        assert!(line.contains("本次运行日志未能写入文件："));
+        assert!(line.contains("Access to the path is denied."));
+    }
+
+    /// issue #94：路径与原因都缺失的防御分支，顶部状态行为 `None`。
+    #[test]
+    fn log_header_line_is_none_without_path_or_reason() {
+        assert_eq!(log_header_line(&None, &None), None);
     }
 }

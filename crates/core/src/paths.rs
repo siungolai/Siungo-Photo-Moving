@@ -7,6 +7,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// 应用名（`%APPDATA%\SiungoPhotoMoving`）。
 pub const APP_NAME: &str = "SiungoPhotoMoving";
@@ -106,9 +107,16 @@ pub fn executable_dir() -> PathBuf {
     }
 }
 
+/// 探测文件名：pid + 进程内原子计数，避免同进程多线程并发探测同名碰撞（#102）。
+fn probe_file_name() -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!(".write-probe-{}-{}", std::process::id(), n)
+}
+
 /// 探测目录可写：在目录内创建唯一名临时探测文件，写入一行后关闭并删除；任一环节失败返回 `false`。
 fn dir_is_writable(path: &Path) -> bool {
-    let probe = path.join(format!(".write-probe-{}", std::process::id()));
+    let probe = path.join(probe_file_name());
     let mut file = match fs::File::create(&probe) {
         Ok(file) => file,
         Err(_) => return false,
@@ -404,6 +412,54 @@ mod tests {
     fn test_dir_is_writable_returns_true_on_fresh_temp_dir() {
         let root = test_temp_dir("probe-real");
         assert!(dir_is_writable(&root));
+        clean_up(&root);
+    }
+
+    /// 探测文件名：带 pid 前缀与进程内计数，连续两次互不相同（#102）。
+    #[test]
+    fn test_probe_file_name_prefixed_and_unique() {
+        let pid = std::process::id();
+        let expected_prefix = format!(".write-probe-{}-", pid);
+        let first = probe_file_name();
+        let second = probe_file_name();
+        assert!(
+            first.starts_with(&expected_prefix),
+            "first: {first} 前缀应为 {expected_prefix}"
+        );
+        assert!(
+            second.starts_with(&expected_prefix),
+            "second: {second} 前缀应为 {expected_prefix}"
+        );
+        assert_ne!(first, second, "同进程连续探测名不得相同");
+    }
+
+    /// 并发探测：多线程对同一新目录调用，全部判定可写且不留探测临时文件（#102）。
+    #[test]
+    fn test_dir_is_writable_concurrent_probes_no_collision() {
+        let root = test_temp_dir("probe-concurrent");
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let root = root.clone();
+                std::thread::spawn(move || dir_is_writable(&root))
+            })
+            .collect();
+        let results: Vec<bool> = handles
+            .into_iter()
+            .map(|h| h.join().expect("线程应正常结束"))
+            .collect();
+        assert!(results.iter().all(|&w| w), "全新临时目录应判定可写：{results:?}");
+
+        let leftovers = fs::read_dir(&root)
+            .expect("列出临时目录")
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".write-probe-")
+            })
+            .count();
+        assert_eq!(leftovers, 0, "探测临时文件应已删除，残留 {leftovers} 个");
         clean_up(&root);
     }
 

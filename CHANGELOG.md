@@ -6,7 +6,7 @@
 
 ### 变更类型
 
-patch：缺陷修复与诊断可观测性加固（#86 更新助手隐藏 conhost 不符合项；#94 日志落盘失败页签告警；#95 app_data_dir 可写探测回退；#96 搬运失败详情补失败阶段与目标路径），向后兼容，无新增用户功能或破坏性变更；版本号随下次定版一并升 patch（判定依据 PIPE-VER-001）。
+patch：缺陷修复与诊断可观测性加固（#86 更新助手隐藏 conhost 不符合项；#94 日志落盘失败页签告警；#95 app_data_dir 可写探测回退；#96 搬运失败详情补失败阶段与目标路径；#100 等宽字体回退指向未登记名导致日志页签 panic），向后兼容，无新增用户功能或破坏性变更；版本号随下次定版一并升 patch（判定依据 PIPE-VER-001）。
 
 ### 主要变更
 
@@ -14,6 +14,7 @@ patch：缺陷修复与诊断可观测性加固（#86 更新助手隐藏 conhost
 - **搬运失败详情补充失败阶段与目标路径**（#96）：`executor.rs` 两处 `Outcome::Failed` 分支 detail 改为 `创建目标目录失败（<父目录>）：OSError: <详情>` / `移动文件失败（→ <目标>）：OSError: <详情>`，失败记录行可区分建目录与搬运阶段并定位目标路径；搬运行为、`Outcome` 分类、冲突文案与提示行格式不变。
 - **`app_data_dir` 候选判定增加可写探测**（#95）：`siungo-core` `app_data_dir_with` 在 `create_dir_all` 成功后再创建唯一名临时探测文件验证可写；`%APPDATA%` 目录已存在但不可写时继续回退 exe 目录 `.SiungoPhotoMoving`，全部候选不可写仍返回最后候选、不抛异常。候选顺序、目录名与配置格式不变。
 - **日志落盘失败在「日志」页签明确提示**（#94）：`logging::init` 返回带 `path` 与 `error` 的 `LogInit` 结构体，把目录创建 / 文件创建失败的 `io::Error` 转成可读原因；`SiungoApp` 增加 `log_error` 字段；「日志」页签抽出纯函数 `log_header_line`，未落盘时显示「本次运行日志未能写入文件：<原因>」，内存缓冲照常回显，不弹窗、不阻塞启动。
+- **等宽字体回退不再指向未登记名，避免日志页签 panic**（#100）：`fonts.rs` 候选表按 `consola.ttf` → `consolas.ttf` → `cascadiamono.ttf` 依次尝试，Consolas 改用本机真实存在文件名；某一字族一个本机字体都没登记时不再回填 `Monospace`/`Proportional` 占位名，也不覆盖 egui 默认内置族链，消除 `epaint` `No font data found for "Monospace"` panic。未打包字体、不改界面布局与其它页签行为。
 
 ### 受影响规则编号
 
@@ -30,6 +31,7 @@ patch：缺陷修复与诊断可观测性加固（#86 更新助手隐藏 conhost
 - 诊断文案：#96（搬运失败详情补失败阶段与目标路径；PR 号见本单关联 PR）。
 - 缺陷修复：#95（`app_data_dir` 可写探测，APPDATA 不可写时回退 exe 目录；PR 号见本单关联 PR）。
 - 缺陷修复：#94（日志落盘失败在「日志」页签告警；PR 号见本单关联 PR）。
+- 缺陷修复：#100（等宽字体回退指向未登记名，切「日志」页签 panic `No font data found for "Monospace"`；PR 号见本单关联 PR）。
 
 ### 遗留与已知问题
 

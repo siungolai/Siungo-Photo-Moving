@@ -1,6 +1,7 @@
 //! 系统 CJK 字体回退链：只登记本机已装字体，不打包字体文件。
 //!
-//! Windows 下优先微软雅黑 UI；宋体作为标题衬底；Consolas / Cascadia Mono 作为等宽。
+//! Windows 下优先微软雅黑 UI；宋体作为标题衬底；Consolas / Cascadia Mono 作为等宽，
+//! 等宽链末尾追加已登记 CJK 族兜底汉字。
 //! 任一字体缺失就跳过；某一字族一个本机字体都没登记时，保留 egui 内置默认族，
 //! 不把该族覆盖成未登记字体名（否则 epaint 查字会 panic：No font data found）。
 
@@ -111,6 +112,22 @@ fn family_override(list: &[String]) -> Option<Vec<String>> {
     }
 }
 
+/// 等宽回退链：等宽候选在前，末尾追加已登记的 CJK 族兜底。
+/// 只从 body/heading 已登记族名中选取（均已写入 font_data），避免引用未登记名触发 epaint panic。
+/// 等宽候选全缺时返回空列表：保留 egui 默认内置族链，不覆盖默认族。
+fn mono_chain(lists: &FamilyLists) -> Vec<String> {
+    if lists.mono.is_empty() {
+        return Vec::new();
+    }
+    let mut chain = lists.mono.clone();
+    for cjk in lists.body.iter().chain(lists.heading.iter()) {
+        if !chain.contains(cjk) {
+            chain.push(cjk.clone());
+        }
+    }
+    chain
+}
+
 pub fn install(ctx: &egui::Context) {
     let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".to_string());
     let fonts_dir = PathBuf::from(windir).join("Fonts");
@@ -134,7 +151,8 @@ pub fn install(ctx: &egui::Context) {
             .families
             .insert(FontFamily::Name("SimSun".into()), heading);
     }
-    if let Some(mono) = family_override(&lists.mono) {
+    let mono = mono_chain(&lists);
+    if let Some(mono) = family_override(&mono) {
         fonts.families.insert(FontFamily::Monospace, mono);
     }
     ctx.set_fonts(fonts);
@@ -201,6 +219,55 @@ mod tests {
         assert!(assembled.lists.body.is_empty());
         assert_eq!(family_override(&assembled.lists.body), None);
         assert!(!assembled.lists.body.iter().any(|n| n == "Proportional"));
+    }
+
+    #[test]
+    fn mono_chain_appends_registered_cjk_families_tail() {
+        let assembled = assemble(CANDIDATES, &with_present(&["consola.ttf", "msyh.ttc", "simsun.ttc"]));
+        let chain = mono_chain(&assembled.lists);
+        assert_eq!(
+            chain,
+            vec![
+                "Consolas".to_string(),
+                "Microsoft YaHei UI".to_string(),
+                "SimSun".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn mono_latin_precedes_cjk_family() {
+        let assembled = assemble(CANDIDATES, &with_present(&["consola.ttf", "msyh.ttc", "simsun.ttc"]));
+        let chain = mono_chain(&assembled.lists);
+        let latin = chain.iter().position(|n| n == "Consolas").expect("Consolas 应在链中");
+        let cjk = chain
+            .iter()
+            .position(|n| n == "Microsoft YaHei UI")
+            .expect("Microsoft YaHei UI 应在链中");
+        assert!(latin < cjk, "拉丁等宽族必须优先于 CJK 兜底族");
+    }
+
+    #[test]
+    fn mono_empty_with_cjk_present_keeps_default_family() {
+        let assembled = assemble(CANDIDATES, &with_present(&["msyh.ttc", "simsun.ttc"]));
+        assert!(assembled.lists.mono.is_empty());
+        assert_eq!(mono_chain(&assembled.lists), Vec::<String>::new());
+        assert_eq!(family_override(&mono_chain(&assembled.lists)), None);
+    }
+
+    #[test]
+    fn mono_chain_contains_only_registered_families() {
+        let assembled = assemble(CANDIDATES, &with_present(&["consola.ttf", "msyh.ttc", "simsun.ttc"]));
+        let registered: Vec<&str> = assembled.fonts.iter().map(|(f, _)| f.as_str()).collect();
+        for name in mono_chain(&assembled.lists) {
+            assert!(registered.contains(&name.as_str()), "链中出现未登记族名: {name}");
+        }
+    }
+
+    #[test]
+    fn mono_chain_no_cjk_when_cjk_absent() {
+        let assembled = assemble(CANDIDATES, &with_present(&["consola.ttf"]));
+        assert_eq!(mono_chain(&assembled.lists), vec!["Consolas".to_string()]);
     }
 
     #[test]

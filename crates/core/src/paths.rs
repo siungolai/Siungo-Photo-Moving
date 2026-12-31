@@ -159,11 +159,43 @@ pub fn app_data_dir() -> PathBuf {
     app_data_dir_with(appdata.as_deref(), &executable_dir())
 }
 
+/// 日志目录候选解析（探测闭包可注入，便于单测模拟 logs 不可写场景，#101）。
+///
+/// 候选顺序与 [`app_data_dir_with_probe`] 一致：APPDATA `SiungoPhotoMoving\logs` 优先，
+/// exe 旁隐藏目录 `.<APP_NAME>\logs` 兜底；主候选 logs 子目录不可写时回退兜底；
+/// 两处都不可写仍交出主候选路径，由调用方容忍写失败——绝不抛异常。
+fn log_dir_with_probe(
+    appdata: Option<&OsStr>,
+    exe_dir: &Path,
+    writable: &dyn Fn(&Path) -> bool,
+) -> PathBuf {
+    let primary = appdata.and_then(|base| {
+        if base.is_empty() {
+            None
+        } else {
+            Some(Path::new(base).join(APP_NAME).join("logs"))
+        }
+    });
+    let fallback = exe_dir.join(format!(".{APP_NAME}")).join("logs");
+    let candidates: Vec<PathBuf> = primary
+        .iter()
+        .cloned()
+        .chain(std::iter::once(fallback.clone()))
+        .collect();
+    for candidate in &candidates {
+        if fs::create_dir_all(candidate).is_ok() && writable(candidate) {
+            return candidate.clone();
+        }
+    }
+    candidates.last().cloned().unwrap_or(fallback)
+}
+
 /// 日志目录：`<app_data_dir>/logs`（创建失败时不抛，路径照样交出去）。
+///
+/// 与配置落点分离：这里只探测日志 `logs` 子目录可写性；APPDATA 父目录可写但 logs
+/// 子目录被拒写时，回退 exe 旁隐藏目录 `.<APP_NAME>\logs`（#101）。
 pub fn log_dir() -> PathBuf {
-    let path = app_data_dir().join("logs");
-    let _ = fs::create_dir_all(&path);
-    path
+    log_dir_with_probe(env::var_os("APPDATA").as_deref(), &executable_dir(), &dir_is_writable)
 }
 
 #[cfg(test)]
@@ -372,6 +404,55 @@ mod tests {
     fn test_dir_is_writable_returns_true_on_fresh_temp_dir() {
         let root = test_temp_dir("probe-real");
         assert!(dir_is_writable(&root));
+        clean_up(&root);
+    }
+
+    /// APPDATA 父目录可写、仅 logs 子目录不可写时，回退 exe 旁 `.SiungoPhotoMoving\logs`（#101）。
+    #[test]
+    fn test_log_dir_falls_back_when_appdata_logs_probe_fails() {
+        let root = test_temp_dir("log-fallback");
+        let appdata = root.join("appdata");
+        let exe_dir = root.join("exe");
+        fs::create_dir_all(appdata.join(APP_NAME).join("logs")).expect("建 appdata logs");
+        fs::create_dir_all(&exe_dir).expect("建 exe 目录");
+
+        // 注入探测：主候选（appdata 下）不可写；兜底隐藏目录可写。
+        let result = log_dir_with_probe(Some(appdata.as_os_str()), &exe_dir, &|p: &Path| {
+            !p.starts_with(&appdata)
+        });
+
+        assert_eq!(result, exe_dir.join(format!(".{APP_NAME}")).join("logs"));
+        assert!(path_is_dir(&result));
+        clean_up(&root);
+    }
+
+    /// 正常可写环境：logs 子目录探测通过，仍选 APPDATA `logs`。
+    #[test]
+    fn test_log_dir_uses_appdata_when_logs_writable() {
+        let root = test_temp_dir("log-ok");
+        let appdata = root.join("appdata");
+        let exe_dir = root.join("exe");
+        fs::create_dir_all(&exe_dir).expect("建 exe 目录");
+
+        let result = log_dir_with_probe(Some(appdata.as_os_str()), &exe_dir, &|_| true);
+
+        assert_eq!(result, appdata.join(APP_NAME).join("logs"));
+        assert!(path_is_dir(&result));
+        clean_up(&root);
+    }
+
+    /// 两个 logs 候选探测均失败时不抛异常，仍交出最后候选路径（保留既有兜底语义）。
+    #[test]
+    fn test_log_dir_never_raises_when_probe_fails_everywhere() {
+        let root = test_temp_dir("log-nowhere");
+        let appdata = root.join("appdata");
+        let exe_dir = root.join("exe");
+        fs::create_dir_all(&appdata).expect("建 appdata");
+        fs::create_dir_all(&exe_dir).expect("建 exe");
+
+        let result = log_dir_with_probe(Some(appdata.as_os_str()), &exe_dir, &|_| false);
+
+        assert_eq!(result, exe_dir.join(format!(".{APP_NAME}")).join("logs"));
         clean_up(&root);
     }
 }

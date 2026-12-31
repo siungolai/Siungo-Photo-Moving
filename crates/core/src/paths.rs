@@ -5,6 +5,7 @@
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
 /// 应用名（`%APPDATA%\SiungoPhotoMoving`）。
@@ -105,11 +106,30 @@ pub fn executable_dir() -> PathBuf {
     }
 }
 
-/// 配置与日志的落点：`%APPDATA%\SiungoPhotoMoving`。
+/// 探测目录可写：在目录内创建唯一名临时探测文件，写入一行后关闭并删除；任一环节失败返回 `false`。
+fn dir_is_writable(path: &Path) -> bool {
+    let probe = path.join(format!(".write-probe-{}", std::process::id()));
+    let mut file = match fs::File::create(&probe) {
+        Ok(file) => file,
+        Err(_) => return false,
+    };
+    let written = file.write_all(b"probe").is_ok();
+    let _ = file.sync_all();
+    drop(file);
+    let _ = fs::remove_file(&probe);
+    written
+}
+
+/// 配置与日志落点的候选筛选（探测闭包可注入，便于单测模拟不可写场景）。
 ///
-/// 目录不可写时退回程序目录的隐藏文件夹 `.<APP_NAME>`；两处都建不出来时仍然把路径交出去，
-/// 由调用方容忍写失败——绝不抛异常。
-pub fn app_data_dir_with(appdata: Option<&OsStr>, exe_dir: &Path) -> PathBuf {
+/// 候选顺序固定：`%APPDATA%\SiungoPhotoMoving` 优先，程序目录隐藏文件夹 `.<APP_NAME>` 兜底；
+/// 每个候选除建目录外还需通过可写探测；全部不可写时仍把最后一个候选交出去，由调用方容忍
+/// 写失败——绝不抛异常。
+fn app_data_dir_with_probe(
+    appdata: Option<&OsStr>,
+    exe_dir: &Path,
+    writable: &dyn Fn(&Path) -> bool,
+) -> PathBuf {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(base) = appdata {
         if !base.is_empty() {
@@ -118,11 +138,19 @@ pub fn app_data_dir_with(appdata: Option<&OsStr>, exe_dir: &Path) -> PathBuf {
     }
     candidates.push(exe_dir.join(format!(".{APP_NAME}")));
     for candidate in &candidates {
-        if fs::create_dir_all(candidate).is_ok() {
+        if fs::create_dir_all(candidate).is_ok() && writable(candidate) {
             return candidate.clone();
         }
     }
     candidates.last().cloned().unwrap_or_default()
+}
+
+/// 配置与日志的落点：`%APPDATA%\SiungoPhotoMoving`。
+///
+/// 目录不可写时退回程序目录的隐藏文件夹 `.<APP_NAME>`；两处都建不出来时仍然把路径交出去，
+/// 由调用方容忍写失败——绝不抛异常。
+pub fn app_data_dir_with(appdata: Option<&OsStr>, exe_dir: &Path) -> PathBuf {
+    app_data_dir_with_probe(appdata, exe_dir, &dir_is_writable)
 }
 
 /// 配置与日志的落点（读当前进程环境）。
@@ -297,6 +325,53 @@ mod tests {
             result.file_name().unwrap().to_string_lossy(),
             format!(".{APP_NAME}")
         );
+        clean_up(&root);
+    }
+
+    /// 探测失败（目录存在但不可写）时回退 exe 目录的 `.SiungoPhotoMoving`。
+    #[test]
+    fn test_app_data_dir_falls_back_when_appdata_probe_fails() {
+        let root = test_temp_dir("probe-fail");
+        let appdata = root.join("appdata");
+        let exe_dir = root.join("exe");
+        fs::create_dir_all(&appdata).expect("建 appdata 目录");
+        fs::create_dir_all(&exe_dir).expect("建 exe 目录");
+
+        // 注入探测：仅隐藏兜底候选视为可写，APPDATA 候选探测失败。
+        let result = app_data_dir_with_probe(Some(appdata.as_os_str()), &exe_dir, &|p: &Path| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().starts_with('.'))
+                .unwrap_or(false)
+        });
+
+        assert_eq!(result, exe_dir.join(format!(".{APP_NAME}")));
+        assert!(path_is_dir(&result));
+        clean_up(&root);
+    }
+
+    /// 两个候选探测均失败时不抛异常，仍返回最后一个候选（保留既有兜底语义）。
+    #[test]
+    fn test_app_data_dir_never_raises_when_probe_fails_everywhere() {
+        let root = test_temp_dir("probe-nowhere");
+        let appdata = root.join("appdata");
+        let exe_dir = root.join("exe");
+        fs::create_dir_all(&appdata).expect("建 appdata 目录");
+        fs::create_dir_all(&exe_dir).expect("建 exe 目录");
+
+        let result = app_data_dir_with_probe(Some(appdata.as_os_str()), &exe_dir, &|_| false);
+
+        assert_eq!(
+            result.file_name().unwrap().to_string_lossy(),
+            format!(".{APP_NAME}")
+        );
+        clean_up(&root);
+    }
+
+    /// 真实探测函数：全新临时目录判定为可写。
+    #[test]
+    fn test_dir_is_writable_returns_true_on_fresh_temp_dir() {
+        let root = test_temp_dir("probe-real");
+        assert!(dir_is_writable(&root));
         clean_up(&root);
     }
 }

@@ -104,7 +104,15 @@ fn move_one(action: &MoveAction) -> MoveRecord {
     // 建目录、判断存在、真正搬运必须用同一套长路径口径，
     // 否则超长路径下会出现「能搬却因为建不了目录而失败」。
     if let Err(exc) = ensure_parent_dir(&action.target) {
-        return record(Outcome::Failed, format!("OSError: {exc}"));
+        let parent = action
+            .target
+            .parent()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        return record(
+            Outcome::Failed,
+            format!("创建目标目录失败（{parent}）：OSError: {exc}"),
+        );
     }
     if path_exists(&action.target) {
         return record(Outcome::Conflict, "目标已存在同名文件，跳过".to_string());
@@ -112,7 +120,10 @@ fn move_one(action: &MoveAction) -> MoveRecord {
     match move_file(&as_long_path(&action.source), &as_long_path(&action.target)) {
         Ok(()) => record(Outcome::Moved, String::new()),
         // 权限 / 占用 / 磁盘满 / 路径过长都只影响这一个文件
-        Err(exc) => record(Outcome::Failed, format!("OSError: {exc}")),
+        Err(exc) => record(
+            Outcome::Failed,
+            format!("移动文件失败（→ {}）：OSError: {exc}", action.target.display()),
+        ),
     }
 }
 
@@ -323,6 +334,65 @@ mod tests {
         assert!(!result.failed[0].detail.is_empty());
         assert!(path_exists(root.path().join("保留").join("A2.JPG")));
         assert!(path_exists(&first));
+    }
+
+    /// issue #96：建目录失败时 detail 必须带失败阶段与目标父目录，不再只有 `OSError: {exc}`。
+    #[test]
+    fn test_failed_detail_dir_creation_includes_stage_and_parent() {
+        let root = TempRoot::new("dir_fail");
+        let source = root.inbox().join("A1.JPG");
+        write_file(&source, b"data");
+        // 占用一条路径作为普通文件，其下子目录因此建不出来，必然失败。
+        let block_file = root.path().join("blockfile");
+        write_file(&block_file, b"x");
+        let target = block_file.join("A1.JPG");
+
+        let result = execute(
+            &make_plan(
+                root.path(),
+                vec![make_action("A1", &source, &target, Category::Keep)],
+            ),
+            None,
+            None,
+        );
+
+        assert_eq!(result.failed_count(), 1);
+        let detail = &result.failed[0].detail;
+        assert!(detail.contains("创建目标目录失败"), "detail: {detail}");
+        assert!(
+            detail.contains(&block_file.display().to_string()),
+            "detail: {detail}"
+        );
+        assert!(detail.contains("OSError:"), "detail: {detail}");
+        assert!(path_exists(&source));
+    }
+
+    /// issue #96：移动文件失败时 detail 必须带失败阶段与目标路径，不再只有 `OSError: {exc}`。
+    /// 用「源文件不存在」触发 rename / copy 均失败的可控路径，不依赖真实 ACL 或文件占用。
+    #[test]
+    fn test_failed_detail_move_includes_stage_and_target() {
+        let root = TempRoot::new("move_fail");
+        let missing_source = root.inbox().join("A1.JPG");
+        let target_dir = root.path().join("保留");
+        let target = target_dir.join("A1.JPG");
+
+        let result = execute(
+            &make_plan(
+                root.path(),
+                vec![make_action("A1", &missing_source, &target, Category::Keep)],
+            ),
+            None,
+            None,
+        );
+
+        assert_eq!(result.failed_count(), 1);
+        let detail = &result.failed[0].detail;
+        assert!(detail.contains("移动文件失败"), "detail: {detail}");
+        assert!(
+            detail.contains(&target.display().to_string()),
+            "detail: {detail}"
+        );
+        assert!(detail.contains("OSError:"), "detail: {detail}");
     }
 
     // 对应 tests/test_executor.py::test_cancel_stops_remaining_files

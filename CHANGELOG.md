@@ -12,6 +12,7 @@ patch：缺陷修复（#86 更新助手隐藏 conhost 不符合项），向后�
 
 - **更新助手由 `powershell.exe` 改为 `wscript.exe` + VBScript**（#86）：`siungo-core` `build_replace_script` 生成 UTF-16 VBScript 替换脚本（等旧 PID 退出 → old→backup → new→old → 失败回滚 backup→old → 可见重启新 exe）；`siungo-photo-moving` `prepare_replace` 写 `.vbs`（UTF-16 LE BOM），`launch_helper` 以 `wscript.exe //B //Nologo` 拉起。wscript 是 Windows GUI 子系统脚本宿主，不分配控制台、不派生 conhost；旧 powershell 为控制台子进程，即便 `CREATE_NO_WINDOW` 仍挂隐藏 conhost，真机复验不符合「无 conhost.exe、无控制台黑框」口径。
 - **搬运失败详情补充失败阶段与目标路径**（#96）：`executor.rs` 两处 `Outcome::Failed` 分支 detail 改为 `创建目标目录失败（<父目录>）：OSError: <详情>` / `移动文件失败（→ <目标>）：OSError: <详情>`，失败记录行可区分建目录与搬运阶段并定位目标路径；搬运行为、`Outcome` 分类、冲突文案与提示行格式不变。
+- **`app_data_dir` 候选判定增加可写探测**（#95）：`siungo-core` `app_data_dir_with` 在 `create_dir_all` 成功后再创建唯一名临时探测文件验证可写；`%APPDATA%` 目录已存在但不可写时继续回退 exe 目录 `.SiungoPhotoMoving`，全部候选不可写仍返回最后候选、不抛异常。候选顺序、目录名与配置格式不变。
 
 ### 受影响规则编号
 
@@ -26,6 +27,7 @@ patch：缺陷修复（#86 更新助手隐藏 conhost 不符合项），向后�
 
 - 缺陷修复：#86（更新助手 wscript/VBScript 无 conhost 真机复验；PR 号见本单关联 PR）。
 - 诊断文案：#96（搬运失败详情补失败阶段与目标路径；PR 号见本单关联 PR）。
+- 缺陷修复：#95（`app_data_dir` 可写探测，APPDATA 不可写时回退 exe 目录；PR 号见本单关联 PR）。
 
 ### 遗留与已知问题
 

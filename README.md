@@ -47,7 +47,7 @@
 
 ### 版本与发布状态说明
 
-当前版本为 **v2.1.2**（Rust + eframe/egui 桌面版），已发布 Windows 可执行文件 `SiungoPhotoMoving.exe`，可在 GitHub Releases 页面下载最新 Release `v2.1.2`。Releases 中更早的 `v0.1.x`（如 `v0.1.2`）是旧 Python 参考实现（PyInstaller）的打包产物，与当前 Rust 版不对应，请不要下载旧 `v0.1.x` 的 exe。也可以按下方「从源码构建」自行编译。
+当前版本为 **v2.1.3**（Rust + eframe/egui 桌面版），已发布 Windows 可执行文件 `SiungoPhotoMoving.exe`，可在 GitHub Releases 页面下载最新 Release `v2.1.3`。Releases 中更早的 `v0.1.x`（如 `v0.1.2`）是旧 Python 参考实现（PyInstaller）的打包产物，与当前 Rust 版不对应，请不要下载旧 `v0.1.x` 的 exe。也可以按下方「从源码构建」自行编译。
 
 ### 从源码构建
 
@@ -233,7 +233,7 @@ cargo build --release --locked
 ### 更新源与版本判定
 
 - 默认更新源：`https://api.github.com/repos/siungolai/Siungo-Photo-Moving/releases/latest`，只取最新正式版。
-- 仅正式版可被提示：tag 必须是合法语义化版本 `vX.Y.Z`（带 `v` 前缀、无预发布标识、无构建元数据）；`draft` / `prerelease` 为 true、缺 `v`、非法三段号、预发布（如 `v2.1.2-rc.1`）、构建元数据（如 `v2.1.2+build.1`）一律忽略，不提示更新。
+- 仅正式版可被提示：tag 必须是合法语义化版本 `vX.Y.Z`（带 `v` 前缀、无预发布标识、无构建元数据）；`draft` / `prerelease` 为 true、缺 `v`、非法三段号、预发布（如 `v2.1.3-rc.1`）、构建元数据（如 `v2.1.3+build.1`）一律忽略，不提示更新。
 - 当前版本不低于远端版本时不提示更新；Release 正文即更新说明（正文为空时弹窗显示「（无更新说明）」）。
 
 ### 资产与校验
@@ -335,7 +335,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 产物：`dist\SiungoPhotoMoving.exe`。`build.ps1` 先跑 clippy 与测试，再 `cargo build --release --locked`，把 release exe 复制到 `dist\`；加 `-Clean` 清掉旧产物（target 与 dist），加 `-SkipTests` 跳过 clippy 与测试。
 
-release 产物为单个 `SiungoPhotoMoving.exe`，体积约 15 MiB 上下；具体字节数与 SHA256 以 GitHub Releases 页 `v2.1.2` 资产为准（不同工具链/平台会有出入）。
+release 产物为单个 `SiungoPhotoMoving.exe`，体积约 15 MiB 上下；具体字节数与 SHA256 以 GitHub Releases 页 `v2.1.3` 资产为准（不同工具链/平台会有出入）。
 
 > 历史 Python 参考实现已于 #22 移除，历史见 git 记录。
 
